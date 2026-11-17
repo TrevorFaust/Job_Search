@@ -232,6 +232,60 @@ async function upsertJobRows(rows, attempt = 0) {
   return upsertJobRows(rows, attempt + 1);
 }
 
+const EXPIRED_JOB_KEEP_DAYS = 14;
+
+/**
+ * Expired rows stay out of the board but still hold descriptions. Drop them
+ * after two weeks unless someone applied, tailored, or dismissed that job.
+ */
+export async function deleteStaleExpiredJobs(keepDays = EXPIRED_JOB_KEEP_DAYS) {
+  const cutoff = new Date(Date.now() - keepDays * 86400000).toISOString();
+  const db = getDb();
+  let removed = 0;
+  let afterId = 0;
+
+  for (let page = 0; page < 80; page++) {
+    let query = db
+      .from('jobs')
+      .select('id')
+      .eq('status', 'expired')
+      .lt('expires_at', cutoff)
+      .order('id', { ascending: true })
+      .limit(200);
+    if (afterId) query = query.gt('id', afterId);
+
+    const { data, error } = await query;
+    if (error) throw new Error(`Load expired jobs failed: ${error.message}`);
+    const ids = (data ?? []).map((row) => row.id);
+    if (!ids.length) break;
+    afterId = ids[ids.length - 1];
+
+    const [apps, sessions, dismissed] = await Promise.all([
+      db.from('job_applications').select('job_id').in('job_id', ids),
+      db.from('tailoring_sessions').select('job_id').in('job_id', ids),
+      db.from('dismissed_jobs').select('job_id').in('job_id', ids),
+    ]);
+    for (const result of [apps, sessions, dismissed]) {
+      if (result.error) throw new Error(`Load job references failed: ${result.error.message}`);
+    }
+    const keep = new Set(
+      [...(apps.data ?? []), ...(sessions.data ?? []), ...(dismissed.data ?? [])]
+        .map((row) => row.job_id)
+        .filter(Boolean)
+    );
+    const drop = ids.filter((id) => !keep.has(id));
+    if (drop.length) {
+      const { error: delErr } = await db.from('jobs').delete().in('id', drop);
+      if (delErr) throw new Error(`Delete expired jobs failed: ${delErr.message}`);
+      removed += drop.length;
+    }
+    if (ids.length < 200) break;
+  }
+
+  if (removed) console.log(`Deleted ${removed} expired jobs outside the retention window`);
+  return removed;
+}
+
 export async function expireOldJobs() {
   const now = new Date().toISOString();
   const db = getDb();

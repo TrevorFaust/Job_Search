@@ -6,6 +6,7 @@ import { parseSalary, passesSalaryFilter } from '../lib/salary.js';
 import {
   saveJobs,
   expireOldJobs,
+  deleteStaleExpiredJobs,
   pruneBoardIfOverCapacity,
   getActiveProfiles,
   getLastScrapeAt,
@@ -122,6 +123,7 @@ async function main() {
   if (!DRY_RUN) digestRunId = await startDigestRun();
 
   await expireOldJobs();
+  await deleteStaleExpiredJobs();
 
   let profiles = await getActiveProfiles();
   if (!profiles.length && process.env.EMAIL_TO) {
