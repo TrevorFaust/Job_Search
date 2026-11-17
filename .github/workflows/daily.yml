@@ -20,7 +20,8 @@ permissions:
 
 jobs:
   digest:
-    runs-on: ubuntu-latest
+    # ubuntu-latest is Ubuntu 26.04. Playwright cannot install Chromium there yet.
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
@@ -58,7 +59,7 @@ jobs:
   retry:
     needs: digest
     if: failure() && github.event.inputs.recovery != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Retry the digest once
         # No checkout in this job, so gh needs the repo spelled out.
