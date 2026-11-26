@@ -172,11 +172,35 @@ const FULL_SEARCHES = [...nationalSearches(7), ...stateSearches(30, true)];
 
 const DAILY_SEARCHES = [...nationalSearches(3), ...stateSearches(3, false)];
 
-export async function scrape({ mode = 'daily' } = {}) {
+function diceCardToJob(card) {
+  const key = card.url.split('?')[0];
+  return {
+    source: name,
+    externalId: key,
+    title: card.title,
+    company: card.company,
+    location: card.location,
+    url: card.url,
+    salary: card.salary,
+    description: truncateDescription(card.description),
+    postedAt: parseRelativePosted(card.posted),
+  };
+}
+
+export async function scrape({ mode = 'daily', onProgress } = {}) {
   const browser = await launchBrowser();
   const map = new Map();
   const searches = mode === 'full' ? FULL_SEARCHES : DAILY_SEARCHES;
   const maxPages = mode === 'full' ? 25 : 10;
+  let flushed = 0;
+
+  async function flushNew() {
+    if (!onProgress) return;
+    const cards = [...map.values()].slice(flushed);
+    if (!cards.length) return;
+    flushed = map.size;
+    await onProgress(cards.map(diceCardToJob));
+  }
 
   try {
     const page = await newPage(browser);
@@ -187,22 +211,11 @@ export async function scrape({ mode = 'daily' } = {}) {
       if (mode === 'full' || search.location) {
         console.log(`  [${name}] ${label} → ${map.size} unique so far`);
       }
+      // Persist each finished state so a crash doesn't drop the whole Dice sweep.
+      if (search.q === 't' || search.q === 'z') await flushNew();
     }
 
-    const jobs = [...map.values()].map((card) => {
-      const key = card.url.split('?')[0];
-      return {
-        source: name,
-        externalId: key,
-        title: card.title,
-        company: card.company,
-        location: card.location,
-        url: card.url,
-        salary: card.salary,
-        description: truncateDescription(card.description),
-        postedAt: parseRelativePosted(card.posted),
-      };
-    });
+    const jobs = [...map.values()].map(diceCardToJob);
 
     await enrichDescriptionsFromPages(jobs, {
       maxFetch: mode === 'full' ? 400 : 150,

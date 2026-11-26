@@ -86,14 +86,32 @@ async function resolveMaxJobAgeDays() {
   return { days, reason: `${Math.floor(daysSince)} days since last scrape (${lastLabel})` };
 }
 
-async function scrapeAll(maxJobAgeDays) {
+async function saveFreshJobs(jobs, maxJobAgeDays, idMap) {
+  const fresh = jobs.filter((j) => isPublishableJob(j) && !isTooOld(j, maxJobAgeDays));
+  if (!fresh.length || DRY_RUN) return fresh;
+  const saved = await saveJobs(fresh);
+  if (idMap) {
+    for (const [key, id] of saved) idMap.set(key, id);
+  }
+  console.log(`    saved ${saved.size}`);
+  return fresh;
+}
+
+async function scrapeAll(maxJobAgeDays, idMap) {
   const scrapers = ALL_SCRAPERS.filter((s) => config.sources[s.name]);
   const allJobs = [];
   const failures = [];
 
   for (const scraper of scrapers) {
     try {
-      const jobs = await scraper.scrape({ mode: SCRAPE_MODE });
+      const jobs = await scraper.scrape({
+        mode: SCRAPE_MODE,
+        onProgress: DRY_RUN
+          ? undefined
+          : async (batch) => {
+              await saveFreshJobs(batch, maxJobAgeDays, idMap);
+            },
+      });
       const publishable = jobs.filter(isPublishableJob);
       const fresh = publishable.filter((j) => !isTooOld(j, maxJobAgeDays));
       const dropped = jobs.length - fresh.length;
@@ -107,6 +125,7 @@ async function scrapeAll(maxJobAgeDays) {
       console.log(
         `  [${scraper.name}] ${jobs.length} scraped → ${fresh.length} kept${suffix ? `, ${suffix}` : ''}`
       );
+      if (!DRY_RUN && fresh.length) await saveFreshJobs(fresh, maxJobAgeDays, idMap);
       allJobs.push(...fresh);
     } catch (err) {
       const message = `[${scraper.name}] ${err.message}`;
@@ -140,7 +159,8 @@ async function main() {
   console.log(`Running ${ALL_SCRAPERS.filter((s) => config.sources[s.name]).length} scrapers`);
   console.log('Sources return mixed-age catalogs — only the age window is saved. Filter on the board.\n');
 
-  const { jobs: scraped, failures } = await scrapeAll(maxJobAgeDays);
+  const idMap = new Map();
+  const { jobs: scraped, failures } = await scrapeAll(maxJobAgeDays, idMap);
   console.log(`\n${scraped.length} total jobs scraped`);
 
   if (DRY_RUN) {
@@ -155,8 +175,7 @@ async function main() {
     return;
   }
 
-  const idMap = await saveJobs(scraped);
-  console.log(`Saved/updated ${idMap.size} jobs in database`);
+  console.log(`Saved jobs from this run (${scraped.length} kept in the age window)`);
   await recordScrapeAt();
 
   const unnotifiedSpecial = await getUnnotifiedSpecialJobs();

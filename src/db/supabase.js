@@ -161,12 +161,14 @@ export async function saveJobs(jobs) {
   for (const [source, externalIds] of bySource) {
     for (let i = 0; i < externalIds.length; i += CHUNK) {
       const chunk = externalIds.slice(i, i + CHUNK);
-      const { data, error } = await getDb()
-        .from('jobs')
-        .select('source, external_id, title, company, location, salary, salary_min_annual, salary_max_annual, posted_at, description')
-        .eq('source', source)
-        .in('external_id', chunk);
-      if (error) throw new Error(`Load existing jobs failed: ${error.message}`);
+      const { data, error } = await withDbRetry(() =>
+        getDb()
+          .from('jobs')
+          .select('source, external_id, title, company, location, salary, salary_min_annual, salary_max_annual, posted_at, description')
+          .eq('source', source)
+          .in('external_id', chunk)
+      );
+      if (error) throw new Error(`Load existing jobs failed: ${formatDbError(error)}`);
       for (const row of data ?? []) {
         existingRows.set(`${row.source}:${row.external_id}`, row);
       }
@@ -209,22 +211,46 @@ function isStatementTimeout(error) {
   return error?.code === '57014' || /statement timeout/i.test(error?.message ?? '');
 }
 
+function isTransientNetwork(error) {
+  const message = [error?.message, error?.details, error?.hint].filter(Boolean).join(' ');
+  return /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|network error/i.test(message);
+}
+
+function isRetryableWrite(error) {
+  return isStatementTimeout(error) || isTransientNetwork(error);
+}
+
 /**
  * The GIN index on board_search occasionally stalls a write past the API's 8s
  * statement timeout (canceled a 100-row upsert on 2026-10-13). Upserts are
  * idempotent, so a timed-out batch is split and retried instead of failing the run.
  */
+async function withDbRetry(run, attempts = 4) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const result = await run();
+    if (!result?.error || !isRetryableWrite(result.error)) return result;
+    lastError = result.error;
+    const waitMs = 2000 * (attempt + 1);
+    console.warn(`Database request failed (${formatDbError(lastError)}); retrying in ${waitMs / 1000}s`);
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+  return { data: null, error: lastError };
+}
+
 async function upsertJobRows(rows, attempt = 0) {
-  const { data, error } = await getDb()
-    .from('jobs')
-    .upsert(rows, { onConflict: 'source,external_id' })
-    .select('id, source, external_id');
+  const { data, error } = await withDbRetry(() =>
+    getDb()
+      .from('jobs')
+      .upsert(rows, { onConflict: 'source,external_id' })
+      .select('id, source, external_id')
+  );
   if (!error) return data ?? [];
-  if (!isStatementTimeout(error)) throw new Error(`Supabase insert failed: ${formatDbError(error)}`);
+  if (!isRetryableWrite(error)) throw new Error(`Supabase insert failed: ${formatDbError(error)}`);
 
   if (rows.length > 1) {
     const mid = Math.ceil(rows.length / 2);
-    console.warn(`Upsert of ${rows.length} jobs timed out; retrying as ${mid} + ${rows.length - mid}`);
+    console.warn(`Upsert of ${rows.length} jobs failed; retrying as ${mid} + ${rows.length - mid}`);
     return [...(await upsertJobRows(rows.slice(0, mid))), ...(await upsertJobRows(rows.slice(mid)))];
   }
   if (attempt >= 2) throw new Error(`Supabase insert failed: ${formatDbError(error)}`);

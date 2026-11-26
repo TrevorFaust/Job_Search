@@ -36,6 +36,10 @@ create index if not exists jobs_active_expires_idx
   on public.jobs (expires_at)
   where status = 'active';
 
+create index if not exists jobs_expired_expires_idx
+  on public.jobs (expires_at, id)
+  where status = 'expired';
+
 create index if not exists jobs_active_board_posted_idx
   on public.jobs (posted_at DESC NULLS LAST, id DESC)
   where status = 'active';
