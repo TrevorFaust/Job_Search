@@ -16,10 +16,6 @@ export function needsJobDescription(job: Pick<Job, 'description' | 'company'>): 
   return Boolean(company && desc.toLowerCase() === company.toLowerCase());
 }
 
-export function needsJobSalary(job: Pick<Job, 'salary' | 'salary_min_annual' | 'salary_max_annual'>): boolean {
-  return job.salary_min_annual == null && job.salary_max_annual == null;
-}
-
 function jsonLdBlocks(html: string): unknown[] {
   const blocks: unknown[] = [];
   const re = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
@@ -59,6 +55,37 @@ function jobPostingFromHtml(html: string): Record<string, unknown> | undefined {
     if (posting) return posting;
   }
   return undefined;
+}
+
+function locationFromJobPosting(posting: Record<string, unknown> | undefined): string | null {
+  if (!posting) return null;
+  const raw = posting.jobLocation;
+  const locations = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  for (const loc of locations) {
+    if (!loc || typeof loc !== 'object') continue;
+    const address = (loc as { address?: unknown }).address;
+    if (address && typeof address === 'object') {
+      const fields = address as Record<string, unknown>;
+      const line = [fields.addressLocality, fields.addressRegion]
+        .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+        .join(', ');
+      if (line) return line;
+    }
+    const name = (loc as { name?: unknown }).name;
+    if (typeof name === 'string' && name.trim()) return name.trim();
+  }
+  return null;
+}
+
+/** Salary text that the Dice card scraper sometimes stores in the location field. */
+export function looksLikePayLine(text: string): boolean {
+  return /(?:\$|USD|EUR|GBP)\s*\d|\bper\s+(?:year|hour|month|annum)\b|\/\s*(?:yr|hr|hour|year)\b/i.test(
+    text
+  );
+}
+
+export function extractLocationFromHtml(html = ''): string | null {
+  return locationFromJobPosting(jobPostingFromHtml(html));
 }
 
 export function extractDescriptionFromHtml(html = ''): string {
@@ -118,14 +145,17 @@ function truncateDescription(text: string) {
   return text.length > DESCRIPTION_MAX ? `${text.slice(0, DESCRIPTION_MAX)}…` : text;
 }
 
-async function fetchWorkdayPosting(jobUrl: string): Promise<{ description: string; salary: string | null }> {
+async function fetchWorkdayPosting(
+  jobUrl: string
+): Promise<{ description: string; salary: string | null; location: string | null }> {
   const apiUrl = workdayJobApiUrl(jobUrl);
-  if (!apiUrl) return { description: '', salary: null };
+  if (!apiUrl) return { description: '', salary: null, location: null };
   const res = await fetch(apiUrl, {
     headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    cache: 'no-store',
   });
-  if (!res.ok) return { description: '', salary: null };
+  if (!res.ok) return { description: '', salary: null, location: null };
   const data = (await res.json()) as {
     jobPostingInfo?: { jobDescription?: string; compensation?: unknown; payRange?: unknown; salary?: unknown };
   };
@@ -137,18 +167,22 @@ async function fetchWorkdayPosting(jobUrl: string): Promise<{ description: strin
     .join(' ');
   const salary =
     extractSalaryFromText(salaryHint)?.raw ?? extractSalaryFromText(description)?.raw ?? null;
-  return { description, salary };
+  return { description, salary, location: null };
 }
 
 export async function fetchJobPostingFromUrl(
   url: string
-): Promise<{ description: string; salary: string | null }> {
-  if (!url) return { description: '', salary: null };
+): Promise<{ description: string; salary: string | null; location: string | null }> {
+  if (!url) return { description: '', salary: null, location: null };
   try {
     if (url.includes('myworkdayjobs.com')) {
       const fromApi = await fetchWorkdayPosting(url);
       if (fromApi.description.length > 80) {
-        return { description: truncateDescription(fromApi.description), salary: fromApi.salary };
+        return {
+          description: truncateDescription(fromApi.description),
+          salary: fromApi.salary,
+          location: fromApi.location,
+        };
       }
     }
 
@@ -159,15 +193,17 @@ export async function fetchJobPostingFromUrl(
       },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       redirect: 'follow',
+      cache: 'no-store',
     });
     const html = await res.text();
     const description = extractDescriptionFromHtml(html);
     return {
       description: description.length > 80 ? truncateDescription(description) : '',
       salary: extractSalaryFromHtml(html, description),
+      location: extractLocationFromHtml(html),
     };
   } catch {
-    return { description: '', salary: null };
+    return { description: '', salary: null, location: null };
   }
 }
 
@@ -176,28 +212,37 @@ export async function fetchJobDescriptionFromUrl(url: string): Promise<string> {
   return posting.description;
 }
 
-/** Fetch missing descriptions and parse salary out of the posting text. */
+/**
+ * Load the original posting when the board only stored a title card.
+ * Salary-only gaps are left alone so opening a job does not refetch every time.
+ */
 export async function ensureJobDescription(job: Job): Promise<Job> {
   let next: Job = job;
 
-  if (job.url && (needsJobDescription(job) || needsJobSalary(job))) {
+  if (job.url && needsJobDescription(job)) {
     const fetched = await fetchJobPostingFromUrl(job.url);
     next = { ...job };
     if (fetched.description.length > (job.description?.trim().length ?? 0)) {
       next.description = fetched.description;
     }
     if (fetched.salary && !job.salary) next.salary = fetched.salary;
+    const location = (job.location ?? '').trim();
+    if (fetched.location && (!location || looksLikePayLine(location))) {
+      next.location = fetched.location;
+    }
   }
 
   next = withExtractedSalary(next);
   const descChanged = (next.description ?? '') !== (job.description ?? '');
   const salaryChanged =
     next.salary_min_annual !== job.salary_min_annual || next.salary_max_annual !== job.salary_max_annual;
+  const locationChanged = (next.location ?? '') !== (job.location ?? '');
 
-  if (!descChanged && !salaryChanged) return next;
+  if (!descChanged && !salaryChanged && !locationChanged) return next;
 
   const patch: Record<string, unknown> = {};
   if (descChanged) patch.description = next.description;
+  if (locationChanged) patch.location = next.location;
   if (salaryChanged) {
     patch.salary = next.salary;
     patch.salary_raw = next.salary;

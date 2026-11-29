@@ -1,3 +1,4 @@
+import { ensureJobDescription } from './fetch-job-description';
 import { getDb } from './supabase';
 import { parseFitLevel, parseFitScore } from './fit-level';
 import { analyzeKeywords, type KeywordAnalysis } from './resume-keywords';
@@ -77,7 +78,8 @@ export async function getJobById(jobId: number): Promise<Job | null> {
     .eq('id', jobId)
     .maybeSingle();
   if (error) throw error;
-  return data as Job | null;
+  if (!data) return null;
+  return ensureJobDescription(data as Job);
 }
 
 export async function getManualJobById(

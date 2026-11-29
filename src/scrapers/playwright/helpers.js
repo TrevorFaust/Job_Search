@@ -200,7 +200,12 @@ export async function scrapeDiceSearch(
             el.querySelector('a[href*="company-profile"] p')?.textContent?.trim() ??
             el.querySelector('a[href*="company-profile"] img')?.alt ??
             null,
-          location: meta.find((t) => /,|remote|hybrid/i.test(t)) ?? null,
+          location:
+            meta.find(
+              (t) =>
+                !/(?:\$|USD|EUR|GBP)\s*\d|\bper\s+(?:year|hour|month)\b/i.test(t) &&
+                /,|remote|hybrid/i.test(t)
+            ) ?? null,
           salary: el.querySelector('#salary-label')?.textContent?.trim() ?? null,
           description:
             el.querySelector('p.line-clamp-2.h-10')?.textContent?.trim() ??
