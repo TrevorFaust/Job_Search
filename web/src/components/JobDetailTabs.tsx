@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { JobDescription } from '@/components/JobDescription';
+import { useFilledJobPosting } from '@/components/JobPostingFill';
 import { JobApplicationMaterials } from '@/components/JobApplicationMaterials';
 import {
   FollowUpContactsExpanded,
@@ -84,6 +85,13 @@ export function JobDetailTabs({
   const tabParam = searchParams.get('tab') as JobDetailTab | null;
   const tab =
     tabParam && TABS.some((t) => t.id === tabParam) ? tabParam : defaultTab;
+  const filledPosting = useFilledJobPosting({
+    jobId,
+    description,
+    location: null,
+    company: companyName,
+  });
+  const shownDescription = filledPosting.description;
 
   function setTab(next: JobDetailTab) {
     const params = new URLSearchParams(searchParams.toString());
@@ -135,8 +143,10 @@ export function JobDetailTabs({
 
       <div className="mt-6">
         {tab === 'description' &&
-          (description ? (
-            <JobDescription description={description} />
+          (shownDescription ? (
+            <JobDescription description={shownDescription} />
+          ) : filledPosting.loading ? (
+            <p className="text-sm text-ink-faint">Loading the description…</p>
           ) : (
             <p className="text-sm text-ink-faint">
               Couldn&apos;t load a description from the original listing.

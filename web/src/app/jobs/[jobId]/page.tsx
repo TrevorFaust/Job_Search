@@ -16,6 +16,7 @@ import { getJobById, getLatestTailoringSessionForJob, getTailoringSession } from
 import { prioritySourceMeta } from '@/lib/priority-jobs';
 import { RemoveApplicationButton } from '@/components/RemoveApplicationButton';
 import { DismissJobButton } from '@/components/DismissJobButton';
+import { JobLocation } from '@/components/JobPostingFill';
 
 type Params = Promise<{ jobId: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -99,7 +100,14 @@ export default async function JobDetailPage({
         <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-faint">
           <div>
             <dt className="inline text-ink-faint">Location </dt>
-            <dd className="inline text-ink-soft">{job.location ?? 'Not listed'}</dd>
+            <dd className="inline text-ink-soft">
+              <JobLocation
+                jobId={job.id}
+                location={job.location}
+                description={job.description ?? ''}
+                company={job.company}
+              />
+            </dd>
           </div>
           {salary && (
             <div>

@@ -1,4 +1,4 @@
-import { stripHtml } from './job-description';
+import { descriptionIsThin, stripHtml } from './job-description';
 import type { Job } from './queries';
 import { extractSalaryFromText, salaryFromJobPosting, withExtractedSalary } from './salary';
 import { getDb } from './supabase';
@@ -7,13 +7,9 @@ const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const DESCRIPTION_MAX = 15000;
 const FETCH_TIMEOUT_MS = 12000;
-const MIN_DESCRIPTION_LENGTH = 120;
 
 export function needsJobDescription(job: Pick<Job, 'description' | 'company'>): boolean {
-  const desc = (job.description ?? '').trim();
-  if (!desc || desc.length < MIN_DESCRIPTION_LENGTH) return true;
-  const company = (job.company ?? '').trim();
-  return Boolean(company && desc.toLowerCase() === company.toLowerCase());
+  return descriptionIsThin(job.description, job.company);
 }
 
 function jsonLdBlocks(html: string): unknown[] {

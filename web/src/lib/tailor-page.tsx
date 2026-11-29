@@ -13,6 +13,7 @@ import type { ManualJob } from './manual-jobs';
 import type { TailoringSession } from './resume-queries';
 import type { CandidateFact } from './candidate-facts';
 import type { CoverIdentity } from './cover-letter';
+import { ensureJobDescription, needsJobDescription } from './fetch-job-description';
 import {
   getOrCreateUserProfile,
   llmStatusForUser,
@@ -99,7 +100,8 @@ export async function prepareTailorSession(opts: {
   } else if (opts.jobId) {
     const job = await getJobById(opts.jobId);
     if (!job) return { kind: 'not_found' };
-    description = job.description;
+    const filled = needsJobDescription(job) ? await ensureJobDescription(job) : job;
+    description = filled.description;
   } else {
     return { kind: 'not_found' };
   }

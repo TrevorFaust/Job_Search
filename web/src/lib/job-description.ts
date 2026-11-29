@@ -1,3 +1,13 @@
+const MIN_DESCRIPTION_LENGTH = 120;
+
+/** Empty, stub, or company-name-only text — the full posting still needs to be loaded. */
+export function descriptionIsThin(description?: string | null, company?: string | null) {
+  const desc = (description ?? '').trim();
+  if (!desc || desc.length < MIN_DESCRIPTION_LENGTH) return true;
+  const name = (company ?? '').trim();
+  return Boolean(name && desc.toLowerCase() === name.toLowerCase());
+}
+
 export type DescriptionBlock =
   | { type: 'heading'; text: string }
   | { type: 'paragraph'; text: string }
