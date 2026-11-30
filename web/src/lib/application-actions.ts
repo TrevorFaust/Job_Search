@@ -11,6 +11,7 @@ import {
 } from './resume-queries';
 import {
   APPLICATION_STAGES,
+  removeStartedDuplicates,
   type ApplicationStage,
   normalizeApplicationStage,
 } from './applications';
@@ -104,6 +105,7 @@ export async function markJobApplied(formData: FormData) {
     applied_at: now,
     updated_at: now,
   });
+  await removeStartedDuplicates(sub.id);
 
   revalidatePath('/');
   revalidatePath('/applications');

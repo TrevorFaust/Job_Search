@@ -46,6 +46,196 @@ export function normalizeApplicationStage(value: string | undefined): Applicatio
   return undefined;
 }
 
+export type RoleIdentity = {
+  title: string | null;
+  company: string | null;
+  url: string | null;
+  description?: string | null;
+};
+
+function normalizeRoleText(value: string | null | undefined): string {
+  return (value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function normalizeCompany(value: string | null | undefined): string {
+  return normalizeRoleText(value)
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\b(incorporated|inc|llc|ltd|corp|corporation|company)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Listing URL without tracking query params. Search-result pages are not a specific job. */
+export function canonicalListingUrl(url: string | null | undefined): string | null {
+  const raw = (url ?? '').trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    const path = parsed.pathname.replace(/\/+$/, '').toLowerCase();
+    if (!path || path === '/') return null;
+    if (host.endsWith('linkedin.com') && path.startsWith('/jobs/search')) return null;
+    return `${host}${path}`;
+  } catch {
+    return null;
+  }
+}
+
+function textHasCompany(role: RoleIdentity, company: string): boolean {
+  if (company.length < 4) return false;
+  const text = normalizeCompany(`${role.title ?? ''} ${role.description ?? ''}`);
+  return text.includes(company);
+}
+
+/** Same role already tracked on Applied, including a second paste of the listing. */
+export function rolesMatch(a: RoleIdentity, b: RoleIdentity): boolean {
+  const titleA = normalizeRoleText(a.title);
+  const titleB = normalizeRoleText(b.title);
+  if (!titleA || titleA !== titleB) return false;
+
+  const companyA = normalizeCompany(a.company);
+  const companyB = normalizeCompany(b.company);
+  if (companyA && companyB && companyA === companyB) return true;
+
+  const urlA = canonicalListingUrl(a.url);
+  const urlB = canonicalListingUrl(b.url);
+  if (urlA && urlB && urlA === urlB) return true;
+
+  if (companyA && !companyB && textHasCompany(b, companyA)) return true;
+  if (companyB && !companyA && textHasCompany(a, companyB)) return true;
+  return false;
+}
+
+type ApplicationRole = RoleIdentity & {
+  id: string;
+  stage: PipelineStage;
+  jobId: number | null;
+  manualJobId: string | null;
+};
+
+function asListing(value: unknown): RoleIdentity | null {
+  const row = Array.isArray(value) ? value[0] : value;
+  if (!row || typeof row !== 'object') return null;
+  const listing = row as RoleIdentity;
+  return {
+    title: listing.title ?? null,
+    company: listing.company ?? null,
+    url: listing.url ?? null,
+    description: listing.description ?? null,
+  };
+}
+
+async function loadApplicationRoles(subscriberId: string): Promise<ApplicationRole[]> {
+  const { data, error } = await getDb()
+    .from('job_applications')
+    .select(
+      'id, stage, job_id, manual_job_id, jobs(title, company, url, description), manual_jobs(title, company, url, description)'
+    )
+    .eq('subscriber_id', subscriberId);
+  if (error) throw error;
+
+  return (data ?? []).map((row) => {
+    const listing = asListing(row.manual_jobs) ?? asListing(row.jobs);
+    return {
+      id: row.id as string,
+      stage: row.stage as PipelineStage,
+      jobId: (row.job_id as number | null) ?? null,
+      manualJobId: (row.manual_job_id as string | null) ?? null,
+      title: listing?.title ?? null,
+      company: listing?.company ?? null,
+      url: listing?.url ?? null,
+      description: listing?.description ?? null,
+    };
+  });
+}
+
+async function loadListing(
+  subscriberId: string,
+  jobId: number | null,
+  manualJobId: string | null
+): Promise<RoleIdentity | null> {
+  const db = getDb();
+  if (manualJobId) {
+    const { data, error } = await db
+      .from('manual_jobs')
+      .select('title, company, url, description')
+      .eq('id', manualJobId)
+      .eq('subscriber_id', subscriberId)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+  if (jobId == null) return null;
+  const { data, error } = await db
+    .from('jobs')
+    .select('title, company, url, description')
+    .eq('id', jobId)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+async function dismissListing(
+  subscriberId: string,
+  jobId: number | null,
+  manualJobId: string | null
+) {
+  if ((jobId == null) === !manualJobId) return;
+  const db = getDb();
+  let lookup = db.from('dismissed_jobs').select('id').eq('subscriber_id', subscriberId);
+  lookup = manualJobId ? lookup.eq('manual_job_id', manualJobId) : lookup.eq('job_id', jobId!);
+  const { data: existing, error: lookupError } = await lookup.maybeSingle();
+  if (lookupError) throw lookupError;
+
+  const now = new Date().toISOString();
+  if (existing) {
+    const { error } = await db.from('dismissed_jobs').update({ dismissed_at: now }).eq('id', existing.id);
+    if (error) throw error;
+    return;
+  }
+
+  const { error } = await db.from('dismissed_jobs').insert({
+    subscriber_id: subscriberId,
+    job_id: jobId,
+    manual_job_id: manualJobId,
+    dismissed_at: now,
+  });
+  if (error) throw error;
+}
+
+/**
+ * Drop Started rows that are a second copy of a job already on Applied
+ * (same title and company, or the same listing). Those listings stay off the board.
+ */
+export async function removeStartedDuplicates(subscriberId: string) {
+  const roles = await loadApplicationRoles(subscriberId);
+  const applied = roles.filter((role) => role.stage !== STARTED_STAGE);
+  const drop = roles.filter(
+    (role) => role.stage === STARTED_STAGE && applied.some((other) => rolesMatch(role, other))
+  );
+  if (!drop.length) return;
+
+  const { error } = await getDb()
+    .from('job_applications')
+    .delete()
+    .eq('subscriber_id', subscriberId)
+    .in(
+      'id',
+      drop.map((role) => role.id)
+    );
+  if (error) throw error;
+
+  for (const role of drop) {
+    await dismissListing(subscriberId, role.jobId, role.manualJobId);
+  }
+}
+
+async function hasAppliedRole(subscriberId: string, identity: RoleIdentity) {
+  const roles = await loadApplicationRoles(subscriberId);
+  return roles.some((role) => role.stage !== STARTED_STAGE && rolesMatch(role, identity));
+}
+
 export type JobBoardExclusions = {
   scrapedIds: Set<number>;
   manualIds: Set<string>;
@@ -142,6 +332,8 @@ export async function getAppliedJobs(
   filters?: JobFilters,
   stage?: PipelineStage
 ): Promise<PaginatedJobs> {
+  if (stage === STARTED_STAGE) await removeStartedDuplicates(subscriberId);
+
   const jobs: JobView[] = [];
   const batchSize = 1000;
   const max = Math.min(BOARD_SCAN_LIMIT, 2_000);
@@ -244,6 +436,13 @@ export async function ensureStartedApplication(input: {
   const hasJob = input.jobId != null;
   const hasManual = !!input.manualJobId;
   if (hasJob === hasManual) return;
+
+  await removeStartedDuplicates(input.subscriberId);
+  const identity = await loadListing(input.subscriberId, input.jobId, input.manualJobId);
+  if (identity && (await hasAppliedRole(input.subscriberId, identity))) {
+    await dismissListing(input.subscriberId, input.jobId, input.manualJobId);
+    return;
+  }
 
   const db = getDb();
   let lookup = db
