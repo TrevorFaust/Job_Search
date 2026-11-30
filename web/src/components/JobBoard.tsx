@@ -110,9 +110,19 @@ function salaryDisplay(job: JobView) {
   return annual ?? job.salary ?? null;
 }
 
-function CardFact({ label, value, empty }: { label: string; value: string; empty?: boolean }) {
+function CardFact({
+  label,
+  value,
+  empty,
+  align = 'start',
+}: {
+  label: string;
+  value: string;
+  empty?: boolean;
+  align?: 'start' | 'center';
+}) {
   return (
-    <div className="min-w-0">
+    <div className={`min-w-0 ${align === 'center' ? 'text-center' : ''}`}>
       <dt className="text-[11px] font-bold uppercase tracking-[0.16em] text-brand">{label}</dt>
       <dd className={`mt-1 text-sm font-semibold leading-snug ${empty ? 'font-medium text-ink-faint' : 'text-ink'}`}>
         {value}
@@ -685,11 +695,13 @@ export function JobBoard({
                       label="Requirements"
                       value={requirementText || 'None listed'}
                       empty={!requirementText}
+                      align="center"
                     />
                     <CardFact
                       label="Experience"
                       value={facts.experience ?? 'Not stated'}
                       empty={!facts.experience}
+                      align="center"
                     />
                   </div>
                   {facts.blurb && (
