@@ -319,6 +319,72 @@ function DraftProgress({
   );
 }
 
+type AnalyzeStepId = 'compare';
+
+type AnalyzeRun = {
+  startedAt: number;
+  steps: Record<AnalyzeStepId, DraftStep>;
+};
+
+const ANALYZE_STEPS: Array<{
+  id: AnalyzeStepId;
+  label: string;
+  weight: number;
+  expectedMs: number;
+}> = [{ id: 'compare', label: 'Comparing your resume to this role', weight: 1, expectedMs: 45_000 }];
+
+function freshAnalyzeRun(): AnalyzeRun {
+  const now = Date.now();
+  return {
+    startedAt: now,
+    steps: { compare: { state: 'run', startedAt: now } },
+  };
+}
+
+function AnalyzeProgress({ run }: { run: AnalyzeRun }) {
+  return (
+    <PassProgress
+      startedAt={run.startedAt}
+      label="Comparing your resume to this role"
+      measure={(now) => progressPercent(ANALYZE_STEPS, run.steps, now)}
+      rows={[
+        {
+          id: 'compare',
+          text: 'Checking requirements against your resume',
+          state: run.steps.compare.state,
+        },
+      ]}
+    />
+  );
+}
+
+function Spinner() {
+  return (
+    <svg
+      className="h-4 w-4 animate-spin motion-reduce:animate-none"
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+    >
+      <circle
+        cx="8"
+        cy="8"
+        r="6"
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity="0.35"
+        strokeWidth="2"
+      />
+      <path
+        d="M14 8a6 6 0 0 0-6-6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function ApplyProgress({ run }: { run: ApplyRun }) {
   const running = APPLY_STEPS.find((step) => run.steps[step.id].state === 'run');
   const rows = APPLY_STEPS.map((step) => {
@@ -516,6 +582,7 @@ export function TailorWizard({
   const [session, setSession] = useState(initialSession);
   const [pending, startTransition] = useTransition();
   const [draftRun, setDraftRun] = useState<DraftRun | null>(null);
+  const [analyzeRun, setAnalyzeRun] = useState<AnalyzeRun | null>(null);
   const [applyRun, setApplyRun] = useState<ApplyRun | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reusedCount, setReusedCount] = useState(initialReusedCount);
@@ -600,6 +667,7 @@ export function TailorWizard({
 
   function handleAnalyze() {
     setError(null);
+    setAnalyzeRun(freshAnalyzeRun());
     startTransition(async () => {
       try {
         const result = await runGapAnalysis(session.id);
@@ -616,6 +684,8 @@ export function TailorWizard({
         }));
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Analysis failed');
+      } finally {
+        setAnalyzeRun(null);
       }
     });
   }
@@ -903,11 +973,20 @@ export function TailorWizard({
           <button
             type="button"
             onClick={handleAnalyze}
-            disabled={pending}
-            className="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-paper hover:bg-brand-soft disabled:opacity-50"
+            disabled={pending || !!analyzeRun}
+            aria-busy={!!analyzeRun}
+            className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-paper hover:bg-brand-soft disabled:opacity-50"
           >
-            {pending ? 'Analyzing…' : 'Run AI gap analysis & questions'}
+            {analyzeRun ? (
+              <>
+                <Spinner />
+                Analyzing…
+              </>
+            ) : (
+              'Run AI gap analysis & questions'
+            )}
           </button>
+          {analyzeRun ? <AnalyzeProgress run={analyzeRun} /> : null}
         </section>
       )}
 
