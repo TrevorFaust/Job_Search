@@ -1,13 +1,17 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import {
   RECENCY_OPTIONS,
   WORK_TYPE_OPTIONS,
   type JobFilters,
 } from '@/lib/filters';
 import { ALL_CATEGORY_IDS, getCategoryLabel, INTEREST_CATEGORIES } from '@/lib/categories';
+import { JOB_LEVELS, UNSTATED_LEVEL, type LevelChoice } from '@/lib/job-card';
 import { LocationInput } from './LocationInput';
 import { ResetBoardFiltersLink } from './PersistBoardFilters';
+
+const LEVEL_OPTIONS: LevelChoice[] = [...JOB_LEVELS, UNSTATED_LEVEL];
 
 type Props = {
   filters: JobFilters;
@@ -46,6 +50,8 @@ function appliedFilterLabels(
   }
   const work = WORK_TYPE_OPTIONS.find((o) => o.id === (filters.workType ?? ''));
   if (work?.id) labels.push(work.label);
+  if (filters.levels.length === 1) labels.push(filters.levels[0]);
+  else if (filters.levels.length > 1) labels.push(`${filters.levels.length} levels`);
   if (filters.excludeNoSalary) labels.push('Salary listed');
   if (view === 'preferred') {
     const preferredDefaults = preferredCategories?.length ? preferredCategories : ALL_CATEGORY_IDS;
@@ -139,6 +145,8 @@ export function FilterSidebar({ filters, view, stage, sort, q, preferredCategori
             </select>
           </label>
 
+          <LevelFilter key={filters.levels.join('|') || 'all'} selected={filters.levels} />
+
           <label className="block text-sm">
             <span className="text-ink-soft">Min salary ($/year)</span>
             <input
@@ -227,5 +235,83 @@ export function FilterSidebar({ filters, view, stage, sort, q, preferredCategori
       </form>
       </details>
     </aside>
+  );
+}
+
+function LevelFilter({ selected }: { selected: LevelChoice[] }) {
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<LevelChoice[]>(selected.length ? selected : LEVEL_OPTIONS);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const allOn = picked.length === LEVEL_OPTIONS.length;
+  const summary =
+    allOn ? 'All levels' : picked.length === 0 ? 'Choose levels' : picked.length === 1 ? picked[0] : `${picked.length} levels`;
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') setOpen(false);
+    }
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  function toggle(level: LevelChoice) {
+    setPicked((current) =>
+      current.includes(level) ? current.filter((item) => item !== level) : [...current, level]
+    );
+  }
+
+  return (
+    <div ref={rootRef} className="relative text-sm">
+      <span className="text-ink-soft">Level</span>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        onClick={() => setOpen((value) => !value)}
+        className={`${fieldClass} flex items-center justify-between gap-2 text-left`}
+      >
+        <span className="truncate">{summary}</span>
+        <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 shrink-0 text-ink-faint">
+          <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+        </svg>
+      </button>
+      {open && (
+        <div
+          role="listbox"
+          aria-multiselectable="true"
+          className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-auto rounded-xl border border-line bg-sheet p-2 shadow-lg"
+        >
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-semibold hover:bg-paper">
+            <input
+              type="checkbox"
+              checked={allOn}
+              onChange={(event) => setPicked(event.target.checked ? LEVEL_OPTIONS : [])}
+            />
+            All
+          </label>
+          <div className="my-1 border-t border-line" />
+          {LEVEL_OPTIONS.map((level) => (
+            <label
+              key={level}
+              className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-paper"
+            >
+              <input type="checkbox" checked={picked.includes(level)} onChange={() => toggle(level)} />
+              {level}
+            </label>
+          ))}
+          <p className="px-2 pb-1 pt-2 text-xs text-ink-faint">Choices lock in when you hit Apply.</p>
+        </div>
+      )}
+      {!allOn &&
+        picked.map((level) => <input key={level} type="hidden" name="level" value={level} />)}
+    </div>
   );
 }

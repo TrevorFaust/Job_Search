@@ -12,6 +12,24 @@ export type JobLevel =
   | 'Director'
   | 'Executive';
 
+export const JOB_LEVELS: readonly JobLevel[] = [
+  'Intern',
+  'Entry',
+  'Mid',
+  'Senior',
+  'Lead',
+  'Principal',
+  'Staff',
+  'Manager',
+  'Director',
+  'Executive',
+];
+
+/** Card label when the posting never names a rank. Also a filter choice. */
+export const UNSTATED_LEVEL = 'Not stated';
+
+export type LevelChoice = JobLevel | typeof UNSTATED_LEVEL;
+
 export type JobCardFacts = {
   location: string | null;
   level: JobLevel | null;
@@ -223,6 +241,14 @@ function inferLevel(title: string, text: string): JobLevel | null {
   if (n <= 2) return 'Entry';
   if (n <= 5) return 'Mid';
   return 'Senior';
+}
+
+/** Same rank the board card shows, including "Not stated". */
+export function displayedJobLevel(job: {
+  title: string;
+  description?: string | null;
+}): LevelChoice {
+  return inferLevel(job.title, plain(job.description ?? '')) ?? UNSTATED_LEVEL;
 }
 
 function prettyDegree(raw: string) {

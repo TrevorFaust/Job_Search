@@ -309,6 +309,7 @@ function needsMemoryBoardScan(filters?: JobFilters): boolean {
   if (filters.workType === 'onsite') return true;
   // Preferred / category matching needs description text — DB OR-ilike blows up.
   if (filters.categories.length > 0) return true;
+  if (filters.levels.length > 0) return true;
   return false;
 }
 
@@ -479,7 +480,8 @@ async function getAllJobsMemoryScan(
   excludeManualJobIds?: Set<string>,
   options?: FetchBoardJobsOptions
 ): Promise<PaginatedJobs> {
-  const includeDescription = !!q?.trim() || !!filters?.categories?.length;
+  const includeDescription =
+    !!q?.trim() || !!filters?.categories?.length || !!filters?.levels?.length;
   let jobs: JobView[] = (await fetchActiveJobs(
     filters,
     BOARD_SCAN_LIMIT,

@@ -1,6 +1,14 @@
 import type { Job, SortKey } from './queries';
 import { geocodeUS, geocodeJobLocationLocal, milesBetween } from './geo';
 import { parseCategoryIds } from './categories';
+import {
+  displayedJobLevel,
+  JOB_LEVELS,
+  UNSTATED_LEVEL,
+  type LevelChoice,
+} from './job-card';
+
+const LEVEL_CHOICES = new Set<string>([...JOB_LEVELS, UNSTATED_LEVEL]);
 
 export function sortJobs<T extends Job>(
   jobs: T[],
@@ -85,7 +93,19 @@ export type JobFilters = {
   priorityOrg?: string;
   /** Priority tab: exact location label. */
   priorityPlace?: string;
+  /** Empty means every level. A subset keeps only those card ranks. */
+  levels: LevelChoice[];
 };
+
+function parseLevels(params: Record<string, string | string[] | undefined>): LevelChoice[] {
+  const raw = params.level;
+  const list = (Array.isArray(raw) ? raw : raw ? [raw] : [])
+    .map((value) => value.trim())
+    .filter((value): value is LevelChoice => LEVEL_CHOICES.has(value));
+  const unique = [...new Set(list)];
+  if (unique.length === 0 || unique.length === LEVEL_CHOICES.size) return [];
+  return unique;
+}
 
 export function parseJobFilters(params: Record<string, string | string[] | undefined>): JobFilters {
   const str = (k: string) => {
@@ -123,6 +143,7 @@ export function parseJobFilters(params: Record<string, string | string[] | undef
     categories: parseCategoryIds(params),
     priorityOrg: str('org')?.trim() || undefined,
     priorityPlace: str('place')?.trim() || undefined,
+    levels: parseLevels(params),
   };
 }
 
@@ -199,6 +220,7 @@ export function applyJobFiltersSync<T extends Job>(jobs: T[], filters: JobFilter
     if (!matchesWorkType(job.location ?? '', filters.workType)) return false;
     if (!matchesSalary(job, filters)) return false;
     if (!matchesRecency(job, filters.recencyDays)) return false;
+    if (filters.levels.length && !filters.levels.includes(displayedJobLevel(job))) return false;
     return true;
   });
 }
@@ -259,7 +281,8 @@ export function hasActiveFilters(filters: JobFilters): boolean {
     filters.excludeNoSalary ||
     filters.locations.length > 0 ||
     !!filters.workType ||
-    !!filters.recencyDays
+    !!filters.recencyDays ||
+    filters.levels.length > 0
   );
 }
 
@@ -301,6 +324,7 @@ export function buildFilterParams(
     if (recency?.id) p.set('recency', recency.id);
   }
   for (const cat of filters.categories) p.append('cat', cat);
+  for (const level of filters.levels) p.append('level', level);
   if (filters.priorityOrg) p.set('org', filters.priorityOrg);
   if (filters.priorityPlace) p.set('place', filters.priorityPlace);
   if (page && page > 1) p.set('page', String(page));

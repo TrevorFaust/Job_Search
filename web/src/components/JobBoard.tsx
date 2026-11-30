@@ -1,7 +1,13 @@
 'use client';
 
 import { formatAnnualSalary } from '@/lib/salary';
-import { buildBoardHref, formatPostedDate, RECENCY_OPTIONS, type JobFilters } from '@/lib/filters';
+import {
+  buildBoardHref,
+  formatPostedDate,
+  hasActiveFilters,
+  RECENCY_OPTIONS,
+  type JobFilters,
+} from '@/lib/filters';
 import { getCategoryLabel, matchJobToCategories } from '@/lib/categories';
 import { jobCardFacts } from '@/lib/job-card';
 import {
@@ -259,6 +265,9 @@ export function JobBoard({
             filters.categories.map((cat) => (
               <input key={cat} type="hidden" name="cat" value={cat} />
             ))}
+          {filters.levels.map((level) => (
+            <input key={level} type="hidden" name="level" value={level} />
+          ))}
           <input
             name="q"
             defaultValue={q}
@@ -516,14 +525,18 @@ export function JobBoard({
                 : view === 'preferred'
                   ? signedIn && !preferredCategories.length
                     ? 'Pick interest areas in Profile to fill this tab.'
-                    : 'No jobs match your selected interest areas. Try enabling more categories or loosening other filters.'
+                    : hasActiveFilters(filters)
+                      ? 'No jobs match these filters. Try more interest areas or a wider level.'
+                      : 'No jobs match your selected interest areas. Try enabling more categories or loosening other filters.'
                   : view === 'priority'
-                    ? filters.priorityOrg || filters.priorityPlace || q
-                      ? 'No priority jobs match these filters. Clear organization, location, or search and try again.'
+                    ? filters.priorityOrg || filters.priorityPlace || filters.levels.length || q
+                      ? 'No priority jobs match these filters. Clear organization, location, level, or search and try again.'
                       : 'No priority jobs yet. Roles tagged as watched show up here, newest first.'
                   : q
                   ? `No jobs matching "${q}". Try a broader keyword or loosen your filters.`
-                  : 'No jobs in this view yet. Run the scraper or check back after the next daily pull.'}
+                  : hasActiveFilters(filters)
+                    ? 'No jobs match these filters. Loosen level, location, or pay and try again.'
+                    : 'No jobs in this view yet. Run the scraper or check back after the next daily pull.'}
             </p>
           ) : (
             jobs
