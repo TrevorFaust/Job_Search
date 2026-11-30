@@ -101,7 +101,18 @@ function nextSort(sort: string, option: 'date' | 'salary'): SortKey {
 
 function salaryDisplay(job: JobView) {
   const annual = formatAnnualSalary(job.salary_min_annual, job.salary_max_annual);
-  return annual ?? job.salary ?? '—';
+  return annual ?? job.salary ?? null;
+}
+
+function CardFact({ label, value, empty }: { label: string; value: string; empty?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] font-bold uppercase tracking-[0.16em] text-brand">{label}</dt>
+      <dd className={`mt-1 text-sm font-semibold leading-snug ${empty ? 'font-medium text-ink-faint' : 'text-ink'}`}>
+        {value}
+      </dd>
+    </div>
+  );
 }
 
 function parseStoredInterviewPrep(value: unknown): StoredInterviewPrep | null {
@@ -539,6 +550,9 @@ export function JobBoard({
               const priorityMeta =
                 view === 'priority' ? prioritySourceMeta(job.source, job.company) : null;
               const facts = jobCardFacts(job);
+              const pay = salaryDisplay(job);
+              const organization = job.company?.trim() || priorityMeta?.label || job.source;
+              const requirementText = facts.requirements.join(' · ');
 
               const article = (
               <article
@@ -573,36 +587,11 @@ export function JobBoard({
                         />
                       )}
                     </div>
-                    <p className="mt-1.5 text-sm font-medium text-ink-soft">
-                      {job.company ?? priorityMeta?.label ?? 'Unknown company'}
-                      <span className="mx-2 text-ink-faint">·</span>
-                      <span className="text-brand">
-                        {view === 'applied' && job.applied_at
-                          ? `Applied ${formatPostedDate(job.applied_at, job.applied_at)}`
-                          : `Posted ${formatPostedDate(job.posted_at, job.created_at)}`}
-                      </span>
+                    <p className="mt-1.5 text-sm font-medium text-brand">
+                      {view === 'applied' && job.applied_at
+                        ? `Applied ${formatPostedDate(job.applied_at, job.applied_at)}`
+                        : `Posted ${formatPostedDate(job.posted_at, job.created_at)}`}
                     </p>
-                    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                      <span className="text-ink-soft">{facts.location ?? 'Not listed'}</span>
-                      {facts.level ? (
-                        <span className="rounded-full border border-line bg-paper px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
-                          {facts.level}
-                        </span>
-                      ) : null}
-                      <span className="text-ink-faint">· {job.source}</span>
-                    </p>
-                    {facts.requirements.length > 0 && (
-                      <ul className="mt-2 flex flex-wrap gap-1.5">
-                        {facts.requirements.map((requirement) => (
-                          <li
-                            key={requirement}
-                            className="rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand"
-                          >
-                            {requirement}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
                     {matchedCategories.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {matchedCategories.map((catId) => (
@@ -617,7 +606,6 @@ export function JobBoard({
                     )}
                   </div>
                   <div className="shrink-0 text-right">
-                    <div className="text-sm font-semibold tabular-nums text-brand">{salaryDisplay(job)}</div>
                     {signedIn && (view === 'all' || view === 'preferred' || view === 'priority') && (
                       <div className="mt-2 flex flex-col items-end gap-1">
                         {view === 'priority' && priorityMeta && (
@@ -674,6 +662,19 @@ export function JobBoard({
                     )}
                   </div>
                 </div>
+                <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-line bg-paper px-4 py-3 sm:grid-cols-4">
+                  <CardFact label="Location" value={facts.location ?? 'Not listed'} empty={!facts.location} />
+                  <CardFact label="Level" value={facts.level ?? 'Not stated'} empty={!facts.level} />
+                  <CardFact label="Organization" value={organization} />
+                  <CardFact label="Pay" value={pay ?? 'Not listed'} empty={!pay} />
+                  <div className="col-span-2 border-t border-line pt-3 sm:col-span-4">
+                    <CardFact
+                      label="Requirements"
+                      value={requirementText || 'None listed'}
+                      empty={!requirementText}
+                    />
+                  </div>
+                </dl>
                 {facts.blurb && (
                   <Link
                     href={jobHref(job)}
