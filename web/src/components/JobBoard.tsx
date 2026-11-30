@@ -680,22 +680,27 @@ export function JobBoard({
                   <CardFact label="Level" value={facts.level ?? 'Not stated'} empty={!facts.level} />
                   <CardFact label="Organization" value={organization} />
                   <CardFact label="Pay" value={pay ?? 'Not listed'} empty={!pay} />
-                  <div className="col-span-2 border-t border-line pt-3 sm:col-span-4">
+                  <div className="col-span-2 grid grid-cols-2 gap-x-4 border-t border-line pt-3 sm:col-span-4">
                     <CardFact
                       label="Requirements"
                       value={requirementText || 'None listed'}
                       empty={!requirementText}
                     />
+                    <CardFact
+                      label="Experience"
+                      value={facts.experience ?? 'Not stated'}
+                      empty={!facts.experience}
+                    />
                   </div>
+                  {facts.blurb && (
+                    <Link
+                      href={jobHref(job)}
+                      className="col-span-2 line-clamp-3 text-sm font-normal leading-relaxed text-ink-soft hover:text-ink sm:col-span-4"
+                    >
+                      {facts.blurb}
+                    </Link>
+                  )}
                 </dl>
-                {facts.blurb && (
-                  <Link
-                    href={jobHref(job)}
-                    className="mt-3 block line-clamp-2 text-sm leading-relaxed text-ink-faint hover:text-ink-soft"
-                  >
-                    {facts.blurb}
-                  </Link>
-                )}
                 {showFollowUpContacts && <FollowUpContactsExpanded variant="sidebar" />}
                 {showInterviewPrep && <InterviewPrepExpanded variant="sidebar" />}
               </article>

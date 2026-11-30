@@ -34,6 +34,7 @@ export type JobCardFacts = {
   location: string | null;
   level: JobLevel | null;
   requirements: string[];
+  experience: string | null;
   blurb: string | null;
 };
 
@@ -280,13 +281,47 @@ function requirementsFrom(text: string) {
     found.push('License required');
   }
 
-  const years = text.match(/\b(\d{1,2}\s*\+\s*|\d{1,2}\s*-\s*\d{1,2}\s+)years\b/i);
-  if (years && found.length < 2) {
-    const compact = years[1].replace(/\s+/g, '').replace(/\+$/, '');
-    found.push(years[1].includes('+') ? `${compact}+ years` : `${compact} years`);
+  return found.slice(0, 2);
+}
+
+function experienceFrom(text: string): string | null {
+  const re =
+    /\b(\d{1,2})\s*(\+|plus)?\s*(?:(?:-|–|to)\s*(\d{1,2})\s*(\+|plus)?\s*)?(?:years?|yrs?\.?)\b/gi;
+  const hits: { label: string; preferred: boolean }[] = [];
+  let match: RegExpExecArray | null;
+
+  while ((match = re.exec(text))) {
+    const start = Math.max(0, match.index - 56);
+    const end = Math.min(text.length, match.index + match[0].length + 40);
+    const before = text.slice(start, match.index).toLowerCase();
+    const after = text.slice(match.index + match[0].length, match.index + match[0].length + 16).toLowerCase();
+    const window = text.slice(start, end).toLowerCase();
+    if (/\b(last|past|over the|next|within the|for the past)\s*$/.test(before)) continue;
+    if (/^\s*(old|of age)\b/.test(after)) continue;
+
+    const low = Number(match[1]);
+    const high = match[3] ? Number(match[3]) : null;
+    const aboutExperience =
+      /experience|prefer|requir|minimum|at least|qualif|years? (?:in|of|with)|progressive/.test(window);
+    if (!aboutExperience) continue;
+    if (low > 25 || (high ?? 0) > 30) continue;
+
+    const plus = Boolean(match[2] || match[4]);
+    const label = high ? `${low}–${high} years` : plus ? `${low}+ years` : `${low} years`;
+    const preferred = /prefer|ideal|nice to have|a plus|bonus/.test(window);
+    if (!hits.some((hit) => hit.label === label && hit.preferred === preferred)) {
+      hits.push({ label, preferred });
+    }
+    if (hits.length >= 4) break;
   }
 
-  return found.slice(0, 2);
+  const required = hits.find((hit) => !hit.preferred);
+  const preferred = hits.find((hit) => hit.preferred);
+  if (required && preferred && required.label !== preferred.label) {
+    return `${required.label} · ${preferred.label} preferred`;
+  }
+  if (preferred) return `${preferred.label} preferred`;
+  return required?.label ?? null;
 }
 
 function cardBlurb(text: string) {
@@ -324,6 +359,7 @@ export function jobCardFacts(job: {
     location: resolveLocation(job.location, text, source),
     level: inferLevel(job.title, text),
     requirements: requirementsFrom(text),
+    experience: experienceFrom(text),
     blurb: cardBlurb(text),
   };
 }
