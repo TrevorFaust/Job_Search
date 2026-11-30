@@ -1,4 +1,7 @@
-import { QueryClient } from '@tanstack/react-query';
+'use client';
+
+import { QueryClient, QueryClientContext } from '@tanstack/react-query';
+import { useContext, useState } from 'react';
 
 function makeQueryClient() {
   return new QueryClient({
@@ -23,4 +26,15 @@ export function getQueryClient() {
     browserQueryClient = makeQueryClient();
   }
   return browserQueryClient;
+}
+
+/**
+ * The layout provider when this render is inside it.
+ * Server renders of client components sometimes run without that context; a
+ * fallback client keeps useQuery from throwing and bailing to a client-only render.
+ */
+export function useAppQueryClient(): QueryClient {
+  const contextual = useContext(QueryClientContext);
+  const [fallback] = useState(getQueryClient);
+  return contextual ?? fallback;
 }

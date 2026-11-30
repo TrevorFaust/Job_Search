@@ -213,6 +213,8 @@ export default async function JobDetailPage({
           outputText={session?.output_text ?? null}
           coverLetterText={session?.cover_letter_text ?? null}
           jobId={job.id}
+          jobTitle={job.title}
+          jobUrl={job.url}
           companyName={job.company}
           followUpContacts={followUpContacts}
           canFollowUp={applied}

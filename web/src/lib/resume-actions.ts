@@ -11,6 +11,7 @@ import {
   getActiveResume,
   getJobById,
   getOrCreateManualTailoringSession,
+  setJobDescription,
   getOrCreateTailoringSession,
   getTailoringSession,
   resolveJobForSession,
@@ -45,6 +46,7 @@ import {
   type AtsRebuttal,
 } from './ats-audit';
 import { normalizeCoverLetterBody } from './cover-letter';
+import { descriptionIsThin } from './job-description';
 import { withUserAi } from './user-ai';
 import {
   ingestLearnedFacts,
@@ -93,6 +95,48 @@ export async function saveResumeFile(token: string, formData: FormData) {
   if (parsed) await maybeSeedProfileFromResume(sub.id, parsed);
   revalidatePath(`/settings/${token}`);
   revalidatePath('/resume');
+}
+
+export async function saveScrapedJobDescription(
+  _prev: { error: string } | null,
+  formData: FormData
+): Promise<{ error: string } | null> {
+  const sub = await requireSubscriber().catch(() => null);
+  if (!sub) return { error: 'Sign in to save a job description.' };
+
+  const jobId = Number(formData.get('jobId'));
+  const description = String(formData.get('description') ?? '').trim();
+  const intent = formData.get('intent') === 'save' ? 'save' : 'tailor';
+  const returnTo = String(formData.get('returnTo') ?? '');
+
+  if (!Number.isFinite(jobId)) return { error: 'This job could not be found.' };
+  if (descriptionIsThin(description)) {
+    return {
+      error: 'Paste more of the posting. A sentence or a company name is not enough to tailor against.',
+    };
+  }
+
+  try {
+    const saved = await setJobDescription(jobId, description);
+    if (!saved) return { error: 'This job could not be found.' };
+  } catch (err) {
+    console.error('Failed to save job description:', err);
+    return { error: 'Could not save that description. Try again.' };
+  }
+
+  revalidatePath(`/jobs/${jobId}`);
+  revalidatePath(`/tailor/${jobId}`);
+  revalidatePath('/');
+
+  if (intent === 'save') {
+    const path = returnTo.split('?')[0];
+    const safe =
+      path === `/jobs/${jobId}` && returnTo.startsWith('/') && !returnTo.includes('://')
+        ? returnTo
+        : `/jobs/${jobId}?tab=description`;
+    redirect(safe);
+  }
+  redirect(`/tailor/${jobId}`);
 }
 
 export async function startTailorSession(jobId: number): Promise<TailoringSession> {

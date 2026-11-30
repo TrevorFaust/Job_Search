@@ -1,7 +1,7 @@
 'use client';
 
 import type { QueryClient } from '@tanstack/react-query';
-import { useQueryClient } from '@tanstack/react-query';
+import { useAppQueryClient } from '@/lib/query-client';
 
 type CachedBoard = {
   jobs?: {
@@ -13,7 +13,7 @@ type CachedBoard = {
 };
 
 export function useInvalidateBoardCache() {
-  const queryClient = useQueryClient();
+  const queryClient = useAppQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: ['board'] });
 }
 

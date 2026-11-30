@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useAppQueryClient } from '@/lib/query-client';
 import type { BoardPayload, BoardView } from '@/lib/board-data';
 import { normalizeBoardView } from '@/lib/board-data';
 import { boardTabSearch, canonicalBoardSearch } from '@/lib/board-search';
@@ -43,7 +44,7 @@ export function BoardPageClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlSearch = searchParams.toString();
-  const queryClient = useQueryClient();
+  const queryClient = useAppQueryClient();
   const [search, setSearch] = useState(() => canonicalBoardSearch(urlSearch));
   const shellRef = useRef<BoardPayload | null>(null);
 
@@ -55,11 +56,14 @@ export function BoardPageClient() {
     }
   }, [urlSearch]);
 
-  const { data, isPending, isError, error, isPlaceholderData } = useQuery({
-    queryKey: ['board', search],
-    queryFn: () => fetchBoard(search),
-    placeholderData: keepPreviousData,
-  });
+  const { data, isPending, isError, error, isPlaceholderData } = useQuery(
+    {
+      queryKey: ['board', search],
+      queryFn: () => fetchBoard(search),
+      placeholderData: keepPreviousData,
+    },
+    queryClient
+  );
 
   if (data) shellRef.current = data;
   const shell = data ?? shellRef.current;

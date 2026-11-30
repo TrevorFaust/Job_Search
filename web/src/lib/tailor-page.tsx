@@ -27,6 +27,10 @@ type PrepareResult =
   | { kind: 'not_found' }
   | { kind: 'no_description'; element: ReactNode }
   | {
+      kind: 'needs_description';
+      job: { id: number; title: string; company: string | null; url: string };
+    }
+  | {
       kind: 'ready';
       session: TailoringSession;
       initialReusedCount: number;
@@ -102,6 +106,17 @@ export async function prepareTailorSession(opts: {
     const job = await getJobById(opts.jobId);
     if (!job) return { kind: 'not_found' };
     const filled = needsJobDescription(job) ? await ensureJobDescription(job) : job;
+    if (needsJobDescription(filled)) {
+      return {
+        kind: 'needs_description',
+        job: {
+          id: job.id,
+          title: job.title,
+          company: job.company,
+          url: job.url,
+        },
+      };
+    }
     description = filled.description;
   } else {
     return { kind: 'not_found' };

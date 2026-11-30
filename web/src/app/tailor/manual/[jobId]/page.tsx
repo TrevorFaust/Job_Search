@@ -28,6 +28,7 @@ export default async function ManualTailorPage({ params }: { params: Params }) {
   if (prepared.kind === 'no_llm') return prepared.element;
   if (prepared.kind === 'not_found') notFound();
   if (prepared.kind === 'no_description') return prepared.element;
+  if (prepared.kind === 'needs_description') notFound();
 
   const job = manualJobToView(prepared.manualJob!);
   const application = await getApplicationForManualJob(subscriber.id, jobId);

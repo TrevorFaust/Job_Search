@@ -1,7 +1,8 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { patchBoardJob } from '@/lib/board-cache';
+import { useAppQueryClient } from '@/lib/query-client';
 import { descriptionIsThin } from '@/lib/job-description';
 
 type FilledPosting = {
@@ -23,19 +24,22 @@ async function fetchPosting(jobId: number): Promise<FilledPosting> {
 }
 
 export function useFilledJobPosting({ jobId, description, location, company }: InitialPosting) {
-  const queryClient = useQueryClient();
+  const queryClient = useAppQueryClient();
   const thin = jobId != null && descriptionIsThin(description, company);
-  const query = useQuery({
-    queryKey: ['job-posting', jobId ?? 'manual'],
-    enabled: thin,
-    staleTime: Infinity,
-    retry: false,
-    queryFn: async () => {
-      const filled = await fetchPosting(jobId!);
-      patchBoardJob(queryClient, jobId!, filled);
-      return filled;
+  const query = useQuery(
+    {
+      queryKey: ['job-posting', jobId ?? 'manual'],
+      enabled: thin,
+      staleTime: Infinity,
+      retry: false,
+      queryFn: async () => {
+        const filled = await fetchPosting(jobId!);
+        patchBoardJob(queryClient, jobId!, filled);
+        return filled;
+      },
     },
-  });
+    queryClient
+  );
 
   return {
     description: query.data?.description || description,

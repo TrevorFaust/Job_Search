@@ -1,4 +1,5 @@
 import { getDb } from './supabase';
+import { withExtractedSalary } from './salary';
 import { parseFitLevel, parseFitScore } from './fit-level';
 import { analyzeKeywords, type KeywordAnalysis } from './resume-keywords';
 import type { AtsAudit } from './ats-audit';
@@ -78,6 +79,29 @@ export async function getJobById(jobId: number): Promise<Job | null> {
     .maybeSingle();
   if (error) throw error;
   return data as Job | null;
+}
+
+/** Store a posting the scraper could not read, and pull salary out of it when missing. */
+export async function setJobDescription(jobId: number, description: string): Promise<Job | null> {
+  const job = await getJobById(jobId);
+  if (!job) return null;
+
+  const next = withExtractedSalary({ ...job, description });
+  const patch: Record<string, unknown> = { description };
+  if (next.salary !== job.salary) {
+    patch.salary = next.salary;
+    patch.salary_raw = next.salary;
+  }
+  if (next.salary_min_annual !== job.salary_min_annual) {
+    patch.salary_min_annual = next.salary_min_annual;
+  }
+  if (next.salary_max_annual !== job.salary_max_annual) {
+    patch.salary_max_annual = next.salary_max_annual;
+  }
+
+  const { error } = await getDb().from('jobs').update(patch).eq('id', job.id);
+  if (error) throw error;
+  return { ...job, ...next, description };
 }
 
 export async function getManualJobById(

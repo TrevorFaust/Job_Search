@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useAppQueryClient } from '@/lib/query-client';
 import type { TailorJobView } from '@/lib/manual-jobs';
 import type { ApplicationStage } from '@/lib/applications';
 import type { TailoringSession } from '@/lib/resume-queries';
@@ -509,7 +509,7 @@ export function TailorWizard({
   inStartedTab = false,
   identity,
 }: Props) {
-  const queryClient = useQueryClient();
+  const queryClient = useAppQueryClient();
   useEffect(() => {
     void queryClient.invalidateQueries({ queryKey: ['board'] });
   }, [queryClient]);

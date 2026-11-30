@@ -3,6 +3,8 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { JobDescription } from '@/components/JobDescription';
 import { useFilledJobPosting } from '@/components/JobPostingFill';
+import { PasteJobDescription } from '@/components/PasteJobDescription';
+import { descriptionIsThin } from '@/lib/job-description';
 import { JobApplicationMaterials } from '@/components/JobApplicationMaterials';
 import {
   FollowUpContactsExpanded,
@@ -32,6 +34,8 @@ type Props = {
   outputText: string | null;
   coverLetterText: string | null;
   jobId?: number;
+  jobTitle?: string;
+  jobUrl?: string;
   manualJobId?: string;
   companyName?: string | null;
   followUpContacts: StoredFollowUpContacts | null;
@@ -68,6 +72,8 @@ export function JobDetailTabs({
   outputText,
   coverLetterText,
   jobId,
+  jobTitle,
+  jobUrl,
   manualJobId,
   companyName,
   followUpContacts,
@@ -92,6 +98,12 @@ export function JobDetailTabs({
     company: companyName,
   });
   const shownDescription = filledPosting.description;
+  const descriptionMissing = descriptionIsThin(shownDescription, companyName);
+  const descriptionReturn = (() => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('tab', 'description');
+    return `${pathname}?${params.toString()}`;
+  })();
 
   function setTab(next: JobDetailTab) {
     const params = new URLSearchParams(searchParams.toString());
@@ -143,14 +155,25 @@ export function JobDetailTabs({
 
       <div className="mt-6">
         {tab === 'description' &&
-          (shownDescription ? (
-            <JobDescription description={shownDescription} />
-          ) : filledPosting.loading ? (
-            <p className="text-sm text-ink-faint">Loading the description…</p>
+          (descriptionMissing ? (
+            filledPosting.loading ? (
+              <p className="text-sm text-ink-faint">Loading the description…</p>
+            ) : jobId ? (
+              <PasteJobDescription
+                jobId={jobId}
+                title={jobTitle ?? 'This job'}
+                company={companyName ?? null}
+                url={jobUrl ?? ''}
+                intent="save"
+                returnTo={descriptionReturn}
+              />
+            ) : (
+              <p className="text-sm text-ink-faint">
+                Couldn&apos;t load a description from the original listing.
+              </p>
+            )
           ) : (
-            <p className="text-sm text-ink-faint">
-              Couldn&apos;t load a description from the original listing.
-            </p>
+            <JobDescription description={shownDescription} />
           ))}
 
         {tab === 'materials' && (

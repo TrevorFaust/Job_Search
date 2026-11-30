@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { redirect, notFound } from 'next/navigation';
 import { BoardHomeLink } from '@/components/BoardHomeLink';
+import { PasteJobDescription } from '@/components/PasteJobDescription';
 import { TailorWizard } from '@/components/TailorWizard';
 import { getApplicationForJob, isAppliedStage } from '@/lib/applications';
 import { getSubscriberByToken } from '@/lib/queries';
@@ -47,6 +48,24 @@ export default async function TailorPage({ params }: { params: Params }) {
   if (prepared.kind === 'no_llm') return prepared.element;
   if (prepared.kind === 'not_found') notFound();
   if (prepared.kind === 'no_description') return prepared.element;
+  if (prepared.kind === 'needs_description') {
+    const application = await getApplicationForJob(subscriber.id, jobId);
+    const backHref = application ? `/jobs/${jobId}` : '/';
+    return (
+      <main className="mx-auto max-w-2xl px-6 py-10">
+        <BoardHomeLink from={backHref} className="text-sm text-ink-faint hover:text-brand">
+          {application ? '← Back to job' : '← Back to job board'}
+        </BoardHomeLink>
+        <PasteJobDescription
+          jobId={prepared.job.id}
+          title={prepared.job.title}
+          company={prepared.job.company}
+          url={prepared.job.url}
+          intent="tailor"
+        />
+      </main>
+    );
+  }
 
   const scraped = await getJobById(jobId);
   if (!scraped) notFound();
