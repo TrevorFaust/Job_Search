@@ -104,9 +104,10 @@ Or from the repo root: `npm run web:dev`.
    - **All jobs** — full catalog with sidebar filters
    - **Preferred** — jobs matching interest-area categories saved on a profile (sports, EV, analytics, etc.). The tab is visible without an account; opening it asks you to create a profile before those interests are filled in.
    - **Priority** — watched roles, kept off All jobs. The tab is visible without an account; opening it asks you to create a profile and portfolio before those jobs show.
-   - **Started** — jobs where resume tailoring has begun (sign-in required). They
-     leave the other tabs until you mark them applied or move them back.
-   - **Applied** — jobs you've marked applied (sign-in required)
+   - **Started** — jobs where resume tailoring has begun. Signed-in lists are saved.
+     Without an account, active jobs stay on the board only until you leave that page.
+   - **Applied** — jobs you've marked applied. Without an account, that list clears
+     when you leave the board. A tailored resume on a job page also clears when you leave it.
 2. **Sign in** — enter the email that receives your digest; sets a long-lived
    cookie (no password).
 3. **Filters** — posted-within, min salary, location radius, remote/hybrid/onsite,

@@ -33,7 +33,7 @@ export default async function TailorPage({ params }: { params: Params }) {
 
   const jar = await cookies();
   const token = jar.get('jh_token')?.value;
-  if (!token) redirect('/sign-in');
+  if (!token) redirect(`/jobs/${jobId}?tab=materials`);
 
   const subscriber = await getSubscriberByToken(token);
   if (!subscriber) redirect('/sign-in');

@@ -66,12 +66,12 @@ type Props = {
   onNavigate?: (href: string) => void;
 };
 
-const BOARD_VIEWS: { id: BoardView; label: string; signedInOnly?: boolean }[] = [
+const BOARD_VIEWS: { id: BoardView; label: string }[] = [
   { id: 'all', label: 'All jobs' },
   { id: 'preferred', label: 'Preferred' },
   { id: 'priority', label: 'Priority' },
-  { id: 'started', label: 'Started', signedInOnly: true },
-  { id: 'applied', label: 'Applied', signedInOnly: true },
+  { id: 'started', label: 'Started' },
+  { id: 'applied', label: 'Applied' },
 ];
 
 const SORT_OPTIONS = [
@@ -242,8 +242,29 @@ export function JobBoard({
 
   const tabTrackRef = useRef<HTMLDivElement>(null);
   const [tabIndicator, setTabIndicator] = useState({ left: 0, top: 0, width: 0, height: 0 });
-  const visibleViews = BOARD_VIEWS.filter((v) => !v.signedInOnly || signedIn);
+  const visibleViews = BOARD_VIEWS;
   const profileLocked = !signedIn && (view === 'priority' || view === 'preferred');
+  const guestBoard = !signedIn && (view === 'started' || view === 'applied');
+  const [guestStarted, setGuestStarted] = useState<JobView[]>([]);
+  const [guestApplied, setGuestApplied] = useState<JobView[]>([]);
+  const displayJobs = guestBoard ? (view === 'started' ? guestStarted : guestApplied) : jobs;
+
+  function markGuestActive(job: JobView) {
+    if (guestApplied.some((item) => item.id === job.id)) return;
+    const stamped = { ...job, application_stage: 'started' as const, applied_at: new Date().toISOString() };
+    setGuestStarted((prev) => [stamped, ...prev.filter((item) => item.id !== job.id)]);
+  }
+
+  function markGuestApplied(job: JobView) {
+    const stamped = { ...job, application_stage: 'applied' as const, applied_at: new Date().toISOString() };
+    setGuestApplied((prev) => [stamped, ...prev.filter((item) => item.id !== job.id)]);
+    setGuestStarted((prev) => prev.filter((item) => item.id !== job.id));
+  }
+
+  function removeGuest(jobId: number) {
+    setGuestStarted((prev) => prev.filter((item) => item.id !== jobId));
+    setGuestApplied((prev) => prev.filter((item) => item.id !== jobId));
+  }
 
   useLayoutEffect(() => {
     const root = tabTrackRef.current;
@@ -272,7 +293,7 @@ export function JobBoard({
         <PersistBoardFilters />
       </Suspense>
       <div className="space-y-6">
-      {!profileLocked && (
+      {!profileLocked && !guestBoard && (
         <FilterSidebar filters={filters} view={view} stage={stage} sort={sort} q={q} preferredCategories={preferredCategories} />
       )}
 
@@ -470,7 +491,14 @@ export function JobBoard({
           </div>
         )}
 
-        {!profileLocked && (
+        {guestBoard && (
+          <p className="text-sm text-ink-faint">
+            {view === 'started' ? 'Active jobs' : 'Applied jobs'} stay on this board while you are here.
+            Leaving this page clears them.
+          </p>
+        )}
+
+        {!profileLocked && !guestBoard && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-ink-faint">
           <span>Sort by</span>
           {SORT_OPTIONS.map((s) => {
@@ -535,14 +563,14 @@ export function JobBoard({
           </p>
         )}
 
-        {view === 'started' && (
+        {signedIn && view === 'started' && (
           <p className="text-sm text-ink-faint">
             Jobs where you&apos;ve started tailoring a resume. They stay here until you finish and
             mark them applied.
           </p>
         )}
 
-        {view === 'applied' && (
+        {signedIn && view === 'applied' && (
           <p className="text-sm text-ink-faint">
             Jobs you&apos;ve applied to. Update the stage as you hear back — applied, interviewing,
             rejected, or offered. Jobs in the interviewing stage show a prep button below the stage
@@ -550,27 +578,31 @@ export function JobBoard({
           </p>
         )}
 
-        {!signedIn && !profileLocked && (
+        {!signedIn && !profileLocked && !guestBoard && (
           <p className="text-sm text-ink-faint">
             <a href="/sign-in" className="text-brand hover:underline">
               Sign in
             </a>{' '}
-            to tailor resumes, track applications, and manage digest email preferences.
+            to save tailored resumes, keep applied jobs, and manage digest email preferences.
           </p>
         )}
 
-        {profileLocked ? null : listPending ? (
+        {profileLocked ? null : !guestBoard && listPending ? (
           <BoardListSkeleton />
         ) : (
         <div className="space-y-3">
-          {jobs.length === 0 ? (
+          {displayJobs.length === 0 ? (
             <p className="rounded-2xl border border-line bg-sheet p-8 text-center text-ink-faint shadow-sm">
               {view === 'applied'
                 ? stage
                   ? `No jobs in "${STAGE_LABELS[stage]}" yet.`
-                  : 'No applied jobs yet. Mark a job after you submit an application.'
+                  : signedIn
+                    ? 'No applied jobs yet. Mark a job after you submit an application.'
+                    : 'No applied jobs yet. Mark one on All jobs and it stays here until you leave the board.'
                 : view === 'started'
-                  ? 'No started applications yet. Open Tailor resume on a job and it will land here until you mark it applied.'
+                  ? signedIn
+                    ? 'No started applications yet. Open Tailor resume on a job and it will land here until you mark it applied.'
+                    : 'No active jobs yet. Mark a job active on All jobs and it stays here until you leave the board.'
                 : view === 'preferred'
                   ? signedIn && !preferredCategories.length
                     ? 'Pick interest areas in Profile to fill this tab.'
@@ -588,7 +620,7 @@ export function JobBoard({
                     : 'No jobs in this view yet. Run the scraper or check back after the next daily pull.'}
             </p>
           ) : (
-            jobs
+            displayJobs
               // Priority/special roles are hidden on All; Applied must still list them.
               .filter(
                 (job) =>
@@ -671,6 +703,43 @@ export function JobBoard({
                     )}
                   </div>
                   <div className="shrink-0 text-right">
+                    {!signedIn && !job.isManual && (view === 'all' || view === 'started' || view === 'applied') && (
+                      <div className="mt-2 flex flex-col items-end gap-1">
+                        <a
+                          href={`/jobs/${job.id}?tab=materials`}
+                          className="text-xs font-medium text-brand hover:text-brand"
+                        >
+                          Tailor resume →
+                        </a>
+                        {view !== 'applied' && (
+                          <button
+                            type="button"
+                            onClick={() => markGuestApplied(job)}
+                            className="text-xs font-medium text-ink-soft hover:text-brand"
+                          >
+                            I&apos;ve applied
+                          </button>
+                        )}
+                        {view === 'all' && (
+                          <button
+                            type="button"
+                            onClick={() => markGuestActive(job)}
+                            className="text-xs font-medium text-ink-soft hover:text-brand"
+                          >
+                            Mark active
+                          </button>
+                        )}
+                        {guestBoard && (
+                          <button
+                            type="button"
+                            onClick={() => removeGuest(job.id)}
+                            className="text-xs text-ink-faint hover:text-ink"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    )}
                     {signedIn && (view === 'all' || view === 'preferred' || view === 'priority') && (
                       <div className="mt-2 flex flex-col items-end gap-1">
                         {view === 'priority' && priorityMeta && (
@@ -810,7 +879,7 @@ export function JobBoard({
         </div>
         )}
 
-        {!profileLocked && (
+        {!profileLocked && !guestBoard && (
           <Pagination
             page={page}
             totalPages={totalPages}

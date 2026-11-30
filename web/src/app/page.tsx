@@ -1,25 +1,17 @@
 import { cookies } from 'next/headers';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { getSubscriberByToken } from '@/lib/queries';
-import { normalizeBoardView } from '@/lib/board-data';
 import { BoardPageClient } from '@/components/BoardPageClient';
 import { BoardSkeleton } from '@/components/BoardSkeleton';
 import { SiteLogo } from '@/components/SiteLogo';
 import { signOut } from '@/lib/actions';
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
-export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
-  const params = await searchParams;
+export default async function HomePage() {
   const jar = await cookies();
   const token = jar.get('jh_token')?.value;
   const subscriber = token ? await getSubscriberByToken(token) : null;
   const signedIn = !!subscriber;
-
-  const view = normalizeBoardView(typeof params.view === 'string' ? params.view : undefined);
-  if ((view === 'applied' || view === 'started') && !signedIn) redirect('/sign-in');
 
   const navLink =
     'rounded-full px-3.5 py-2 text-sm font-medium text-ink-soft transition hover:bg-sheet hover:text-ink';

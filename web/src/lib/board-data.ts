@@ -63,7 +63,22 @@ export async function fetchBoardPayload(
   const preferredCategories = profile?.preferred_categories ?? [];
 
   if ((view === 'applied' || view === 'started') && !signedIn) {
-    throw new Error('Sign in required');
+    return {
+      jobs: [],
+      total: 0,
+      page: 1,
+      totalPages: 1,
+      view,
+      stage,
+      sort,
+      q,
+      filters,
+      signedIn,
+      priorityJobIds: [],
+      organizations: [],
+      locations: [],
+      preferredCategories,
+    };
   }
 
   // Preferred interests and priority jobs come from a profile. Guests can open the tabs.

@@ -17,6 +17,7 @@ import { prioritySourceMeta } from '@/lib/priority-jobs';
 import { RemoveApplicationButton } from '@/components/RemoveApplicationButton';
 import { DismissJobButton } from '@/components/DismissJobButton';
 import { JobLocation } from '@/components/JobPostingFill';
+import { GuestJobVisit } from '@/components/GuestJobVisit';
 
 type Params = Promise<{ jobId: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -206,6 +207,7 @@ export default async function JobDetailPage({
         </div>
       </header>
 
+      {subscriber ? (
       <Suspense fallback={<p className="mt-8 text-sm text-ink-faint">Loading…</p>}>
         <JobDetailTabs
           description={job.description ?? ''}
@@ -226,6 +228,15 @@ export default async function JobDetailPage({
           defaultTab={defaultTab}
         />
       </Suspense>
+      ) : (
+        <GuestJobVisit
+          jobId={job.id}
+          title={job.title}
+          company={job.company}
+          description={job.description ?? ''}
+          initialTab={query.tab === 'materials' ? 'materials' : 'description'}
+        />
+      )}
     </main>
   );
 }
