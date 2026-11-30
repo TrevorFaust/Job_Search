@@ -7,7 +7,7 @@ import { JobDetailTabs, type JobDetailTab } from '@/components/JobDetailTabs';
 import { MarkAppliedButton } from '@/components/MarkAppliedButton';
 import { ApplicationStageSelect } from '@/components/ApplicationStageSelect';
 import { formatPostedDate } from '@/lib/filters';
-import { getApplicationForJob } from '@/lib/applications';
+import { getApplicationForJob, isAppliedStage } from '@/lib/applications';
 import { getInterviewPrepState } from '@/lib/interview-actions';
 import { resolveFollowUpContactsForApplication } from '@/lib/follow-up-actions';
 import { getSubscriberByToken } from '@/lib/queries';
@@ -49,12 +49,14 @@ export default async function JobDetailPage({
       : subscriber
         ? await getLatestTailoringSessionForJob(subscriber.id, jobId)
         : null;
+  const applied = isAppliedStage(application?.stage);
+  const started = application?.stage === 'started';
   const interviewState =
     subscriber && application?.stage === 'interviewing'
       ? await getInterviewPrepState(jobId)
       : { prep: null, answers: [] };
   const followUpContacts =
-    subscriber && application
+    subscriber && applied
       ? await resolveFollowUpContactsForApplication(
           subscriber.id,
           { title: job.title, company: job.company, description: job.description ?? '' },
@@ -69,11 +71,13 @@ export default async function JobDetailPage({
   const defaultTab: JobDetailTab =
     typeof query.tab === 'string'
       ? (query.tab as JobDetailTab)
-      : application
+      : applied
         ? hasDrafts
           ? 'materials'
           : 'follow-up'
-        : 'description';
+        : hasDrafts
+          ? 'materials'
+          : 'description';
 
   return (
     <main className="mx-auto max-w-5xl px-6 py-10">
@@ -121,9 +125,17 @@ export default async function JobDetailPage({
               {formatPostedDate(job.posted_at, job.created_at)}
             </dd>
           </div>
-          {application?.applied_at && (
+          {applied && application?.applied_at && (
             <div>
               <dt className="inline text-ink-faint">Applied </dt>
+              <dd className="inline text-ink-soft">
+                {formatPostedDate(application.applied_at, application.applied_at)}
+              </dd>
+            </div>
+          )}
+          {started && application?.applied_at && (
+            <div>
+              <dt className="inline text-ink-faint">Started </dt>
               <dd className="inline text-ink-soft">
                 {formatPostedDate(application.applied_at, application.applied_at)}
               </dd>
@@ -152,7 +164,26 @@ export default async function JobDetailPage({
               />
             </>
           )}
-          {subscriber && application && (
+          {subscriber && started && (
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href={`/tailor/${job.id}`}
+                className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-paper hover:bg-brand-soft"
+              >
+                Continue tailoring
+              </Link>
+              <MarkAppliedButton
+                jobId={job.id}
+                label="I've applied"
+                className="rounded-lg border border-line px-4 py-2 text-sm text-ink-soft hover:border-brand hover:text-brand"
+              />
+              <Link href="/?view=started" className="text-sm text-brand hover:underline">
+                View in Started tab
+              </Link>
+              <RemoveApplicationButton jobId={job.id} className="text-sm text-ink-faint hover:text-ink" />
+            </div>
+          )}
+          {subscriber && application && isAppliedStage(application.stage) && (
             <div className="flex flex-wrap items-center gap-3">
               <ApplicationStageSelect jobId={job.id} stage={application.stage} />
               <Link
@@ -184,8 +215,8 @@ export default async function JobDetailPage({
           jobId={job.id}
           companyName={job.company}
           followUpContacts={followUpContacts}
-          canFollowUp={!!application}
-          canInterview={!!application}
+          canFollowUp={applied}
+          canInterview={applied}
           interviewEnabled={application?.stage === 'interviewing'}
           interviewPrep={interviewState.prep}
           interviewAnswers={interviewState.answers}

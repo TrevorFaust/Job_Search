@@ -59,6 +59,7 @@ import {
 import {
   getApplicationForJob,
   getApplicationForManualJob,
+  isAppliedStage,
   type ApplicationStage,
 } from './applications';
 
@@ -294,7 +295,7 @@ async function resolveFollowUpContext(
 
   if (!resume) throw new Error('Upload your resume in settings first');
 
-  if (!application || !FOLLOW_UP_STAGES.includes(application.stage)) {
+  if (!application || !isAppliedStage(application.stage) || !FOLLOW_UP_STAGES.includes(application.stage)) {
     throw new Error('Follow-up contacts are available for applied jobs');
   }
 

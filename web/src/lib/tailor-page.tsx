@@ -19,6 +19,7 @@ import {
   llmStatusForUser,
   toCandidateIdentity,
 } from './user-profile';
+import { ensureStartedApplication } from './applications';
 
 type PrepareResult =
   | { kind: 'no_resume'; element: ReactNode }
@@ -150,6 +151,13 @@ export async function prepareTailorSession(opts: {
       (a) => !session.questions.some((q) => q.id === a.question_id)
     ).length;
   }
+
+  await ensureStartedApplication({
+    subscriberId: opts.subscriberId,
+    jobId: opts.manualJobId ? null : (opts.jobId ?? null),
+    manualJobId: opts.manualJobId ?? null,
+    tailoringSessionId: session.id,
+  });
 
   const profile = await getOrCreateUserProfile(opts.subscriberId);
   const identity = toCandidateIdentity(profile);

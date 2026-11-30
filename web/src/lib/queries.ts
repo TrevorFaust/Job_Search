@@ -10,7 +10,7 @@ import {
   type JobFilters,
 } from './filters';
 import { categoryDbKeywords, filterByCategories } from './categories';
-import type { ApplicationStage } from './applications';
+import type { PipelineStage } from './applications';
 import type { FitLevel } from './fit-level';
 import type { ManualJob } from './manual-jobs';
 import { hydrateFitLevels } from './job-fit';
@@ -67,7 +67,7 @@ export type JobView = Job & {
   matched_keywords?: string[];
   profile_name?: string;
   emailed_at?: string | null;
-  application_stage?: ApplicationStage;
+  application_stage?: PipelineStage;
   applied_at?: string;
   interview_prep?: Record<string, unknown>;
   follow_up_contacts?: Record<string, unknown>;

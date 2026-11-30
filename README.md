@@ -104,6 +104,9 @@ Or from the repo root: `npm run web:dev`.
    - **All jobs** — full catalog with sidebar filters
    - **Preferred** — jobs matching interest-area categories (sports, EV, analytics,
      etc.)
+   - **Priority** — watched roles, kept off All jobs
+   - **Started** — jobs where resume tailoring has begun (sign-in required). They
+     leave the other tabs until you mark them applied or move them back.
    - **Applied** — jobs you've marked applied (sign-in required)
 2. **Sign in** — enter the email that receives your digest; sets a long-lived
    cookie (no password).

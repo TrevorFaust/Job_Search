@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect, notFound } from 'next/navigation';
 import { TailorWizard } from '@/components/TailorWizard';
-import { getApplicationForManualJob } from '@/lib/applications';
+import { getApplicationForManualJob, isAppliedStage } from '@/lib/applications';
 import { getSubscriberByToken } from '@/lib/queries';
 import { manualJobToView } from '@/lib/manual-jobs';
 import { prepareTailorSession } from '@/lib/tailor-page';
@@ -44,7 +44,8 @@ export default async function ManualTailorPage({ params }: { params: Params }) {
           session={prepared.session!}
           initialReusedCount={prepared.initialReusedCount}
           backHref={backHref}
-          applicationStage={application?.stage}
+          applicationStage={application && isAppliedStage(application.stage) ? application.stage : undefined}
+          inStartedTab={application?.stage === 'started'}
           identity={prepared.identity}
         />
       </div>

@@ -19,7 +19,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   const signedIn = !!subscriber;
 
   const view = normalizeBoardView(typeof params.view === 'string' ? params.view : undefined);
-  if (view === 'applied' && !signedIn) redirect('/sign-in');
+  if ((view === 'applied' || view === 'started') && !signedIn) redirect('/sign-in');
 
   const navLink =
     'rounded-full px-3.5 py-2 text-sm font-medium text-ink-soft transition hover:bg-sheet hover:text-ink';

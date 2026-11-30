@@ -12,6 +12,7 @@ import { getCategoryLabel, matchJobToCategories } from '@/lib/categories';
 import { jobCardFacts } from '@/lib/job-card';
 import {
   APPLICATION_STAGES,
+  isAppliedStage,
   STAGE_LABELS,
   type ApplicationStage,
 } from '@/lib/applications';
@@ -42,7 +43,7 @@ import {
   FollowUpContactsTrigger,
 } from './FollowUpContactsPanel';
 
-type BoardView = 'all' | 'preferred' | 'priority' | 'applied';
+type BoardView = 'all' | 'preferred' | 'priority' | 'started' | 'applied';
 
 type Props = {
   jobs: JobView[];
@@ -69,6 +70,7 @@ const BOARD_VIEWS: { id: BoardView; label: string; signedInOnly?: boolean }[] = 
   { id: 'all', label: 'All jobs' },
   { id: 'preferred', label: 'Preferred' },
   { id: 'priority', label: 'Priority' },
+  { id: 'started', label: 'Started', signedInOnly: true },
   { id: 'applied', label: 'Applied', signedInOnly: true },
 ];
 
@@ -498,10 +500,17 @@ export function JobBoard({
           <p className="text-sm text-ink-faint">
             Showing every scraped job in your selected timeline (priority watched roles live under Priority).
             {signedIn
-              ? ' Jobs you mark as applied move to the Applied tab.'
+              ? ' Starting a tailored resume moves a job to Started. Marking it applied moves it to Applied.'
               : q
                 ? ' Search narrows results by keyword.'
                 : ' Use the search box above to narrow by keyword.'}
+          </p>
+        )}
+
+        {view === 'started' && (
+          <p className="text-sm text-ink-faint">
+            Jobs where you&apos;ve started tailoring a resume. They stay here until you finish and
+            mark them applied.
           </p>
         )}
 
@@ -532,6 +541,8 @@ export function JobBoard({
                 ? stage
                   ? `No jobs in "${STAGE_LABELS[stage]}" yet.`
                   : 'No applied jobs yet. Mark a job after you submit an application.'
+                : view === 'started'
+                  ? 'No started applications yet. Open Tailor resume on a job and it will land here until you mark it applied.'
                 : view === 'preferred'
                   ? signedIn && !preferredCategories.length
                     ? 'Pick interest areas in Profile to fill this tab.'
@@ -556,6 +567,7 @@ export function JobBoard({
                   view === 'priority' ||
                   view === 'preferred' ||
                   view === 'applied' ||
+                  view === 'started' ||
                   !job.is_special
               )
               .map((job) => {
@@ -567,7 +579,7 @@ export function JobBoard({
               const showFollowUpContacts =
                 signedIn &&
                 view === 'applied' &&
-                !!job.application_stage &&
+                isAppliedStage(job.application_stage) &&
                 FOLLOW_UP_STAGES.includes(job.application_stage);
               const isNew = view === 'priority' && sessionUnseen.has(job.id);
               const priorityMeta =
@@ -613,7 +625,9 @@ export function JobBoard({
                     <p className="mt-1.5 text-sm font-medium text-brand">
                       {view === 'applied' && job.applied_at
                         ? `Applied ${formatPostedDate(job.applied_at, job.applied_at)}`
-                        : `Posted ${formatPostedDate(job.posted_at, job.created_at)}`}
+                        : view === 'started' && job.applied_at
+                          ? `Started ${formatPostedDate(job.applied_at, job.applied_at)}`
+                          : `Posted ${formatPostedDate(job.posted_at, job.created_at)}`}
                     </p>
                     {matchedCategories.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -659,7 +673,26 @@ export function JobBoard({
                         )}
                       </div>
                     )}
-                    {signedIn && view === 'applied' && job.application_stage && (
+                    {signedIn && view === 'started' && (
+                      <div className="mt-2 flex flex-col items-end gap-2">
+                        <a
+                          href={tailorHref(job)}
+                          className="text-xs font-medium text-brand hover:text-brand"
+                        >
+                          Continue tailoring →
+                        </a>
+                        {job.isManual ? (
+                          <MarkAppliedButton manualJobId={job.manual_job_id} label="I've applied" />
+                        ) : (
+                          <MarkAppliedButton jobId={job.id} label="I've applied" />
+                        )}
+                        <RemoveApplicationButton
+                          jobId={job.isManual ? undefined : job.id}
+                          manualJobId={job.manual_job_id}
+                        />
+                      </div>
+                    )}
+                    {signedIn && view === 'applied' && isAppliedStage(job.application_stage) && (
                       <div className="mt-2 flex flex-col items-end gap-2">
                         <ApplicationStageSelect
                           jobId={job.isManual ? undefined : job.id}

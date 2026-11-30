@@ -2,6 +2,7 @@
 
 import { useFormStatus } from 'react-dom';
 import { markJobApplied } from '@/lib/application-actions';
+import { useInvalidateBoardCache } from '@/lib/board-cache';
 
 type Props = {
   jobId?: number;
@@ -27,8 +28,9 @@ export function MarkAppliedButton({
   className = 'text-xs font-medium text-ink-soft hover:text-brand',
   label = 'Mark applied',
 }: Props) {
+  const invalidateBoard = useInvalidateBoardCache();
   return (
-    <form action={markJobApplied} suppressHydrationWarning>
+    <form action={markJobApplied} onSubmit={() => invalidateBoard()} suppressHydrationWarning>
       {jobId != null && <input type="hidden" name="jobId" value={jobId} />}
       {manualJobId && <input type="hidden" name="manualJobId" value={manualJobId} />}
       {sessionId && <input type="hidden" name="sessionId" value={sessionId} />}

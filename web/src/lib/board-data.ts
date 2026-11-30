@@ -12,7 +12,7 @@ import { ALL_CATEGORY_IDS } from './categories';
 import type { Subscriber } from './queries';
 import { getOrCreateUserProfile } from './user-profile';
 
-export type BoardView = 'all' | 'preferred' | 'priority' | 'applied';
+export type BoardView = 'all' | 'preferred' | 'priority' | 'started' | 'applied';
 
 export type BoardPayload = {
   jobs: JobView[];
@@ -34,6 +34,7 @@ export type BoardPayload = {
 
 export function normalizeBoardView(value: string | undefined): BoardView {
   if (value === 'applied') return 'applied';
+  if (value === 'started') return 'started';
   if (value === 'preferred') return 'preferred';
   if (value === 'priority') return 'priority';
   return 'all';
@@ -70,8 +71,8 @@ export async function fetchBoardPayload(
     filters.categories = preferredCategories.length ? preferredCategories : signedIn ? [] : ALL_CATEGORY_IDS;
   }
 
-  if (view === 'applied' && !signedIn) {
-    throw new Error('Sign in required for applied jobs');
+  if ((view === 'applied' || view === 'started') && !signedIn) {
+    throw new Error('Sign in required');
   }
 
   if (view === 'preferred' && signedIn && !filters.categories.length) {
@@ -105,7 +106,9 @@ export async function fetchBoardPayload(
   const [result, priorityJobIds] = await Promise.all([
     view === 'applied'
       ? getAppliedJobs(subscriber!.id, sort, page, q, filters, stage)
-      : getAllJobs(
+      : view === 'started'
+        ? getAppliedJobs(subscriber!.id, sort, page, q, filters, 'started')
+        : getAllJobs(
           sort,
           page,
           q,
@@ -119,7 +122,7 @@ export async function fetchBoardPayload(
               ? { excludeSpecial: true }
               : undefined
         ),
-    // Match Priority tab visibility: don't count applied/dismissed jobs the user can never open here.
+    // Match Priority tab visibility: don't count started, applied, or dismissed jobs.
     getPriorityJobIds(boardExclusions?.scrapedIds),
   ]);
 

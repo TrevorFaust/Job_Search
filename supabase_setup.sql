@@ -228,7 +228,7 @@ create table if not exists public.job_applications (
   job_id bigint references public.jobs(id) on delete cascade,
   manual_job_id uuid references public.manual_jobs(id) on delete cascade,
   stage text not null default 'applied'
-    check (stage in ('applied', 'interviewing', 'rejected', 'offered')),
+    check (stage in ('started', 'applied', 'interviewing', 'rejected', 'offered')),
   tailoring_session_id uuid references public.tailoring_sessions(id) on delete set null,
   notes text not null default '',
   interview_prep jsonb not null default '{}'::jsonb,
@@ -243,6 +243,10 @@ create table if not exists public.job_applications (
 
 -- Migrate legacy rows (job_id was NOT NULL before manual applications).
 alter table public.job_applications alter column job_id drop not null;
+alter table public.job_applications drop constraint if exists job_applications_stage_check;
+alter table public.job_applications
+  add constraint job_applications_stage_check
+  check (stage in ('started', 'applied', 'interviewing', 'rejected', 'offered'));
 alter table public.job_applications
   add column if not exists manual_job_id uuid references public.manual_jobs(id) on delete cascade;
 

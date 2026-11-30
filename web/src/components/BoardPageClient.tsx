@@ -12,7 +12,7 @@ import { JobBoard } from './JobBoard';
 import { BoardSkeleton } from './BoardSkeleton';
 import { DigestRunNotice } from './DigestRunNotice';
 
-const TAB_VIEWS: BoardView[] = ['all', 'preferred', 'priority', 'applied'];
+const TAB_VIEWS: BoardView[] = ['all', 'preferred', 'priority', 'started', 'applied'];
 
 async function fetchBoard(search: string): Promise<BoardPayload> {
   const qs = search ? `?${search}` : '';
@@ -73,7 +73,9 @@ export function BoardPageClient() {
   useEffect(() => {
     if (!data) return;
 
-    const views = signedIn ? TAB_VIEWS : TAB_VIEWS.filter((view) => view !== 'applied');
+    const views = signedIn
+      ? TAB_VIEWS
+      : TAB_VIEWS.filter((view) => view !== 'applied' && view !== 'started');
     const others = views
       .map((view) => boardTabSearch(prefetchKey, view))
       .filter((key) => key !== prefetchKey);

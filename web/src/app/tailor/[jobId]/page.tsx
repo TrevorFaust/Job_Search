@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect, notFound } from 'next/navigation';
 import { BoardHomeLink } from '@/components/BoardHomeLink';
 import { TailorWizard } from '@/components/TailorWizard';
-import { getApplicationForJob } from '@/lib/applications';
+import { getApplicationForJob, isAppliedStage } from '@/lib/applications';
 import { getSubscriberByToken } from '@/lib/queries';
 import { getJobById } from '@/lib/resume-queries';
 import { prepareTailorSession } from '@/lib/tailor-page';
@@ -65,6 +65,8 @@ export default async function TailorPage({ params }: { params: Params }) {
           session={prepared.session!}
           initialReusedCount={prepared.initialReusedCount}
           backHref={backHref}
+          applicationStage={application && isAppliedStage(application.stage) ? application.stage : undefined}
+          inStartedTab={application?.stage === 'started'}
           identity={prepared.identity}
         />
       </div>

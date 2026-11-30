@@ -10,12 +10,20 @@ import type { ManualJob } from './manual-jobs';
 export const APPLICATION_STAGES = ['applied', 'interviewing', 'rejected', 'offered'] as const;
 export type ApplicationStage = (typeof APPLICATION_STAGES)[number];
 
+/** Resume tailoring has begun, but the application has not been submitted. */
+export const STARTED_STAGE = 'started' as const;
+export type PipelineStage = ApplicationStage | typeof STARTED_STAGE;
+
+export function isAppliedStage(stage: PipelineStage | null | undefined): stage is ApplicationStage {
+  return !!stage && stage !== STARTED_STAGE;
+}
+
 export type JobApplication = {
   id: string;
   subscriber_id: string;
   job_id: number | null;
   manual_job_id: string | null;
-  stage: ApplicationStage;
+  stage: PipelineStage;
   tailoring_session_id: string | null;
   notes: string;
   interview_prep: Record<string, unknown>;
@@ -132,7 +140,7 @@ export async function getAppliedJobs(
   page: number,
   q?: string,
   filters?: JobFilters,
-  stage?: ApplicationStage
+  stage?: PipelineStage
 ): Promise<PaginatedJobs> {
   const jobs: JobView[] = [];
   const batchSize = 1000;
@@ -150,7 +158,7 @@ export async function getAppliedJobs(
       .eq('subscriber_id', subscriberId)
       .order('applied_at', { ascending: false });
 
-    if (stage) query = query.eq('stage', stage);
+    query = stage ? query.eq('stage', stage) : query.neq('stage', STARTED_STAGE);
 
     const { data, error } = await query.range(from, to);
     if (error) throw error;
@@ -172,7 +180,7 @@ export async function getAppliedJobs(
       if (manualJob) {
         jobs.push({
           ...manualJobToBoardView(manualJob),
-          application_stage: row.stage as ApplicationStage,
+          application_stage: row.stage as PipelineStage,
           applied_at: row.applied_at as string,
           interview_prep: interviewPrep,
           follow_up_contacts: followUpContacts,
@@ -189,7 +197,7 @@ export async function getAppliedJobs(
       if (!job) continue;
       jobs.push({
         ...job,
-        application_stage: row.stage as ApplicationStage,
+        application_stage: row.stage as PipelineStage,
         applied_at: row.applied_at as string,
         interview_prep: interviewPrep,
         follow_up_contacts: followUpContacts,
@@ -221,6 +229,58 @@ export async function getApplicationForJob(subscriberId: string, jobId: number) 
 
   if (error) throw error;
   return data as JobApplication | null;
+}
+
+/**
+ * Move a job to Started when tailoring begins.
+ * Leaves submitted applications (applied and later) untouched.
+ */
+export async function ensureStartedApplication(input: {
+  subscriberId: string;
+  jobId: number | null;
+  manualJobId: string | null;
+  tailoringSessionId: string;
+}) {
+  const hasJob = input.jobId != null;
+  const hasManual = !!input.manualJobId;
+  if (hasJob === hasManual) return;
+
+  const db = getDb();
+  let lookup = db
+    .from('job_applications')
+    .select('id, stage')
+    .eq('subscriber_id', input.subscriberId);
+  lookup = input.manualJobId
+    ? lookup.eq('manual_job_id', input.manualJobId)
+    : lookup.eq('job_id', input.jobId!);
+
+  const { data: existing, error: lookupError } = await lookup.maybeSingle();
+  if (lookupError) throw lookupError;
+
+  const now = new Date().toISOString();
+  if (existing) {
+    if (existing.stage !== STARTED_STAGE) return;
+    const { error } = await db
+      .from('job_applications')
+      .update({
+        tailoring_session_id: input.tailoringSessionId,
+        updated_at: now,
+      })
+      .eq('id', existing.id);
+    if (error) throw error;
+    return;
+  }
+
+  const { error } = await db.from('job_applications').insert({
+    subscriber_id: input.subscriberId,
+    job_id: input.jobId,
+    manual_job_id: input.manualJobId,
+    stage: STARTED_STAGE,
+    tailoring_session_id: input.tailoringSessionId,
+    applied_at: now,
+    updated_at: now,
+  });
+  if (error) throw error;
 }
 
 export async function getApplicationForManualJob(subscriberId: string, manualJobId: string) {

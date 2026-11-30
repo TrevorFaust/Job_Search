@@ -46,8 +46,11 @@ export default async function ApplicationsPage() {
             Manual jobs
           </h1>
           <p className="mt-2 text-sm text-ink-faint">
-            Jobs you pasted in yourself — not from our scrapers. Tailor a resume for each one.
-            Once you apply, they move to the{' '}
+            Jobs you pasted in yourself — not from our scrapers. Opening tailor moves one to the{' '}
+            <Link href="/?view=started" className="text-brand hover:text-brand">
+              Started tab
+            </Link>
+            . Marking it applied moves it to the{' '}
             <Link href="/?view=applied" className="text-brand hover:text-brand">
               Applied tab
             </Link>
@@ -70,7 +73,11 @@ export default async function ApplicationsPage() {
           <p className="mt-2 text-sm text-ink-faint">
             {allJobs.length > 0 ? (
               <>
-                Jobs you&apos;ve marked as applied are on the{' '}
+                Jobs you&apos;ve started tailoring are on the{' '}
+                <Link href="/?view=started" className="text-brand hover:text-brand">
+                  Started tab
+                </Link>
+                . Ones you&apos;ve marked applied are on the{' '}
                 <Link href="/?view=applied" className="text-brand hover:text-brand">
                   Applied tab
                 </Link>

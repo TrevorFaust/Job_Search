@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { TailorJobView } from '@/lib/manual-jobs';
 import type { ApplicationStage } from '@/lib/applications';
 import type { TailoringSession } from '@/lib/resume-queries';
@@ -48,6 +49,7 @@ type Props = {
   initialReusedCount?: number;
   backHref?: string;
   applicationStage?: ApplicationStage;
+  inStartedTab?: boolean;
   identity?: {
     displayName: string;
     facts: CandidateFact[];
@@ -504,8 +506,13 @@ export function TailorWizard({
   initialReusedCount = 0,
   backHref = '/',
   applicationStage,
+  inStartedTab = false,
   identity,
 }: Props) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    void queryClient.invalidateQueries({ queryKey: ['board'] });
+  }, [queryClient]);
   const [session, setSession] = useState(initialSession);
   const [pending, startTransition] = useTransition();
   const [draftRun, setDraftRun] = useState<DraftRun | null>(null);
@@ -852,6 +859,15 @@ export function TailorWizard({
         <p className="mt-3 text-xs text-ink-faint">
           Draft only — review before submitting. We produce a tailored resume and cover letter using the same answers and context.
         </p>
+        {inStartedTab && (
+          <p className="mt-2 text-xs text-ink-faint">
+            This job is on the{' '}
+            <Link href="/?view=started" className="text-brand hover:underline">
+              Started
+            </Link>{' '}
+            tab until you mark it applied.
+          </p>
+        )}
         {!applicationStage && (
           <div className="mt-4 border-t border-line pt-4">
             {job.isManual ? (
