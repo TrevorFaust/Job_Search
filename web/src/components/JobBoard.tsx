@@ -107,6 +107,25 @@ function nextSort(sort: string, option: 'date' | 'salary'): SortKey {
   return 'salary_high';
 }
 
+function ProfileRequiredPanel({ view }: { view: 'priority' | 'preferred' }) {
+  return (
+    <div className="rounded-2xl border border-line bg-sheet px-6 py-10 text-center shadow-[0_1px_0_rgb(26_28_24/0.04),0_14px_32px_-22px_rgb(26_28_24/0.45)] sm:px-10">
+      <h2 className="font-[family-name:var(--font-display)] text-3xl font-medium tracking-[-0.03em] text-ink">
+        Create your profile
+      </h2>
+      <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-soft">
+        When you create your profile and portfolio, you can set your priority jobs and focus where you want.
+      </p>
+      <a
+        href={`/sign-in?intent=${view}`}
+        className="mt-6 inline-flex rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-paper shadow-sm transition hover:bg-brand-soft"
+      >
+        Create your profile
+      </a>
+    </div>
+  );
+}
+
 function salaryDisplay(job: JobView) {
   const annual = formatAnnualSalary(job.salary_min_annual, job.salary_max_annual);
   return annual ?? job.salary ?? null;
@@ -224,6 +243,7 @@ export function JobBoard({
   const tabTrackRef = useRef<HTMLDivElement>(null);
   const [tabIndicator, setTabIndicator] = useState({ left: 0, top: 0, width: 0, height: 0 });
   const visibleViews = BOARD_VIEWS.filter((v) => !v.signedInOnly || signedIn);
+  const profileLocked = !signedIn && (view === 'priority' || view === 'preferred');
 
   useLayoutEffect(() => {
     const root = tabTrackRef.current;
@@ -252,7 +272,9 @@ export function JobBoard({
         <PersistBoardFilters />
       </Suspense>
       <div className="space-y-6">
-      <FilterSidebar filters={filters} view={view} stage={stage} sort={sort} q={q} preferredCategories={preferredCategories} />
+      {!profileLocked && (
+        <FilterSidebar filters={filters} view={view} stage={stage} sort={sort} q={q} preferredCategories={preferredCategories} />
+      )}
 
       <div className="space-y-6">
         <form action="/" method="get" className="flex gap-2 rounded-2xl border border-line bg-sheet p-1.5 shadow-[0_1px_0_rgb(26_28_24/0.04),0_16px_36px_-24px_rgb(26_28_24/0.4)]">
@@ -320,7 +342,7 @@ export function JobBoard({
             }}
           />
           {visibleViews.map((v) => {
-            const showNew = v.id === 'priority' && seenReady && newCount > 0;
+            const showNew = signedIn && v.id === 'priority' && seenReady && newCount > 0;
             const selected = view === v.id;
             return (
               <a
@@ -355,7 +377,7 @@ export function JobBoard({
           })}
         </div>
 
-        {view === 'priority' && (organizations.length > 0 || locations.length > 0) && (
+        {view === 'priority' && signedIn && (organizations.length > 0 || locations.length > 0) && (
           <form action="/" method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-paper p-3">
             <input type="hidden" name="view" value="priority" />
             {sort !== 'date' && <input type="hidden" name="sort" value={sort} />}
@@ -448,6 +470,7 @@ export function JobBoard({
           </div>
         )}
 
+        {!profileLocked && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-ink-faint">
           <span>Sort by</span>
           {SORT_OPTIONS.map((s) => {
@@ -471,8 +494,13 @@ export function JobBoard({
               : `${total} jobs${totalPages > 1 ? ` · showing ${jobs.length} on this page` : ''}`}
           </span>
         </div>
+        )}
 
-        {view === 'preferred' && (
+        {profileLocked && (view === 'priority' || view === 'preferred') && (
+          <ProfileRequiredPanel view={view} />
+        )}
+
+        {view === 'preferred' && signedIn && (
           <p className="text-sm text-ink-faint">
             Jobs matching the interest areas saved in your profile
             {settingsToken ? (
@@ -489,7 +517,7 @@ export function JobBoard({
           </p>
         )}
 
-        {view === 'priority' && (
+        {view === 'priority' && signedIn && (
           <p className="text-sm text-ink-faint">
             Watched / priority roles only — kept off All jobs. The badge counts priority jobs you
             have not opened yet. Opening a page marks every job on that page as seen.
@@ -522,7 +550,7 @@ export function JobBoard({
           </p>
         )}
 
-        {!signedIn && (
+        {!signedIn && !profileLocked && (
           <p className="text-sm text-ink-faint">
             <a href="/sign-in" className="text-brand hover:underline">
               Sign in
@@ -531,7 +559,7 @@ export function JobBoard({
           </p>
         )}
 
-        {listPending ? (
+        {profileLocked ? null : listPending ? (
           <BoardListSkeleton />
         ) : (
         <div className="space-y-3">
@@ -782,13 +810,15 @@ export function JobBoard({
         </div>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          total={total}
-          hrefForPage={(p) => hrefFor({ page: p })}
-          onNavigate={onNavigate}
-        />
+        {!profileLocked && (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            total={total}
+            hrefForPage={(p) => hrefFor({ page: p })}
+            onNavigate={onNavigate}
+          />
+        )}
       </div>
     </div>
     </>

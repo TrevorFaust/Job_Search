@@ -8,7 +8,6 @@ import {
   type ApplicationStage,
 } from './applications';
 import { parseJobFilters, type JobFilters } from './filters';
-import { ALL_CATEGORY_IDS } from './categories';
 import type { Subscriber } from './queries';
 import { getOrCreateUserProfile } from './user-profile';
 
@@ -63,16 +62,37 @@ export async function fetchBoardPayload(
   const profile = signedIn ? await getOrCreateUserProfile(subscriber!.id) : null;
   const preferredCategories = profile?.preferred_categories ?? [];
 
+  if ((view === 'applied' || view === 'started') && !signedIn) {
+    throw new Error('Sign in required');
+  }
+
+  // Preferred interests and priority jobs come from a profile. Guests can open the tabs.
+  if (!signedIn && (view === 'priority' || view === 'preferred')) {
+    filters.categories = [];
+    return {
+      jobs: [],
+      total: 0,
+      page: 1,
+      totalPages: 1,
+      view,
+      stage,
+      sort,
+      q,
+      filters,
+      signedIn,
+      priorityJobIds: [],
+      organizations: [],
+      locations: [],
+      preferredCategories,
+    };
+  }
+
   // Interest areas belong to the Preferred tab. All and Priority ignore them
   // even if an old link still has cat params.
   if (view !== 'preferred') {
     filters.categories = [];
   } else if (!filters.categories.length) {
-    filters.categories = preferredCategories.length ? preferredCategories : signedIn ? [] : ALL_CATEGORY_IDS;
-  }
-
-  if ((view === 'applied' || view === 'started') && !signedIn) {
-    throw new Error('Sign in required');
+    filters.categories = preferredCategories;
   }
 
   if (view === 'preferred' && signedIn && !filters.categories.length) {
@@ -123,7 +143,8 @@ export async function fetchBoardPayload(
               : undefined
         ),
     // Match Priority tab visibility: don't count started, applied, or dismissed jobs.
-    getPriorityJobIds(boardExclusions?.scrapedIds),
+    // Guests never see the badge, so skip the id lookup.
+    signedIn ? getPriorityJobIds(boardExclusions?.scrapedIds) : Promise.resolve([]),
   ]);
 
   return {

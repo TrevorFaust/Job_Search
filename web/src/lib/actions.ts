@@ -19,7 +19,8 @@ export async function signInWithEmail(formData: FormData) {
     maxAge: 60 * 60 * 24 * 365,
     path: '/',
   });
-  redirect('/');
+  const next = String(formData.get('next') ?? '');
+  redirect(next === '/?view=priority' || next === '/?view=preferred' ? next : '/');
 }
 
 export async function signOut() {

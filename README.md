@@ -102,9 +102,8 @@ Or from the repo root: `npm run web:dev`.
 
 1. **Browse** — all scraped jobs on the board (no sign-in required). Tabs:
    - **All jobs** — full catalog with sidebar filters
-   - **Preferred** — jobs matching interest-area categories (sports, EV, analytics,
-     etc.)
-   - **Priority** — watched roles, kept off All jobs
+   - **Preferred** — jobs matching interest-area categories saved on a profile (sports, EV, analytics, etc.). The tab is visible without an account; opening it asks you to create a profile before those interests are filled in.
+   - **Priority** — watched roles, kept off All jobs. The tab is visible without an account; opening it asks you to create a profile and portfolio before those jobs show.
    - **Started** — jobs where resume tailoring has begun (sign-in required). They
      leave the other tabs until you mark them applied or move them back.
    - **Applied** — jobs you've marked applied (sign-in required)
