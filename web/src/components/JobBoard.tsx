@@ -3,7 +3,7 @@
 import { formatAnnualSalary } from '@/lib/salary';
 import { buildBoardHref, formatPostedDate, RECENCY_OPTIONS, type JobFilters } from '@/lib/filters';
 import { getCategoryLabel, matchJobToCategories } from '@/lib/categories';
-import { descriptionPreview } from '@/lib/job-description';
+import { jobCardFacts } from '@/lib/job-card';
 import {
   APPLICATION_STAGES,
   STAGE_LABELS,
@@ -538,6 +538,7 @@ export function JobBoard({
               const isNew = view === 'priority' && sessionUnseen.has(job.id);
               const priorityMeta =
                 view === 'priority' ? prioritySourceMeta(job.source, job.company) : null;
+              const facts = jobCardFacts(job);
 
               const article = (
               <article
@@ -581,9 +582,27 @@ export function JobBoard({
                           : `Posted ${formatPostedDate(job.posted_at, job.created_at)}`}
                       </span>
                     </p>
-                    <p className="mt-0.5 text-sm text-ink-faint">
-                      {job.location ?? 'Location n/a'} · {job.source}
+                    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                      <span className="text-ink-soft">{facts.location ?? 'Not listed'}</span>
+                      {facts.level ? (
+                        <span className="rounded-full border border-line bg-paper px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
+                          {facts.level}
+                        </span>
+                      ) : null}
+                      <span className="text-ink-faint">· {job.source}</span>
                     </p>
+                    {facts.requirements.length > 0 && (
+                      <ul className="mt-2 flex flex-wrap gap-1.5">
+                        {facts.requirements.map((requirement) => (
+                          <li
+                            key={requirement}
+                            className="rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand"
+                          >
+                            {requirement}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {matchedCategories.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {matchedCategories.map((catId) => (
@@ -655,18 +674,14 @@ export function JobBoard({
                     )}
                   </div>
                 </div>
-                {job.description && (() => {
-                  const preview = descriptionPreview(job.description);
-                  if (!preview) return null;
-                  return (
-                    <Link
-                      href={jobHref(job)}
-                      className="mt-3 block line-clamp-2 text-sm text-ink-faint hover:text-ink-soft"
-                    >
-                      {preview}
-                    </Link>
-                  );
-                })()}
+                {facts.blurb && (
+                  <Link
+                    href={jobHref(job)}
+                    className="mt-3 block line-clamp-2 text-sm leading-relaxed text-ink-faint hover:text-ink-soft"
+                  >
+                    {facts.blurb}
+                  </Link>
+                )}
                 {showFollowUpContacts && <FollowUpContactsExpanded variant="sidebar" />}
                 {showInterviewPrep && <InterviewPrepExpanded variant="sidebar" />}
               </article>
