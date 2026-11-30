@@ -32,10 +32,13 @@ import {
   fillResumeDraftOnce,
   generateCoverLetter,
   generateTailoredResume,
+  resolveFollowUpsFromBrain,
   resumeNeedsPageFill,
   type GapAnalysis,
   type TailorAnswer,
+  type TailorQuestion,
 } from './llm';
+import { formatBrainNotes, recallSecondBrain } from './second-brain';
 import {
   atsFollowUpsAlreadyHandled,
   closeAtsFollowUps,
@@ -174,6 +177,91 @@ export async function createManualJobAndTailor(formData: FormData) {
   redirect(`/tailor/manual/${job.id}`);
 }
 
+async function brainNotesFor(queries: string[]): Promise<string> {
+  try {
+    return formatBrainNotes(await recallSecondBrain(queries));
+  } catch {
+    return '';
+  }
+}
+
+async function draftBrainAnswers(
+  notes: string,
+  questions: TailorQuestion[],
+  priorAnswers: TailorAnswer[]
+): Promise<TailorAnswer[]> {
+  if (!notes.trim() || !questions.length) return [];
+  try {
+    const resolved = await resolveFollowUpsFromBrain({
+      notes,
+      questions: questions.map((question) => ({
+        id: question.id,
+        question: question.question,
+        related_requirement: question.related_requirement,
+        context: question.context,
+      })),
+      blockers: [],
+      priorAnswers,
+    });
+    return resolved.answers.map((item) => {
+      const question = questions.find((entry) => entry.id === item.id);
+      return {
+        question_id: item.id,
+        answer: item.answer,
+        question: question?.question,
+        related_requirement: question?.related_requirement,
+        from_brain: true as const,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+function applyBrainToAudit(
+  audit: AtsAudit,
+  resolved: {
+    answers: Array<{ id: string; answer: string }>;
+    approaches: Array<{ id: string; honest_approach: string }>;
+  },
+  looked: boolean
+): AtsAudit {
+  if (!looked) return audit;
+  let used = false;
+  const soft_blockers = audit.soft_blockers.map((blocker) => {
+    const next = resolved.approaches.find((item) => item.id === blocker.id);
+    if (!next || next.honest_approach.trim() === blocker.honest_approach.trim()) return blocker;
+    used = true;
+    return { ...blocker, honest_approach: next.honest_approach.trim(), from_brain: true };
+  });
+  const brainAnswers: TailorAnswer[] = [];
+  for (const question of audit.questions) {
+    const hit = resolved.answers.find((item) => item.id === question.id);
+    if (!hit) continue;
+    const existing = (audit.answers ?? []).find((item) => item.question_id === question.id && item.answer.trim());
+    if (existing && !existing.from_brain) continue;
+    used = true;
+    brainAnswers.push({
+      question_id: question.id,
+      answer: hit.answer.trim(),
+      question: question.question,
+      related_requirement: question.related_requirement,
+      from_brain: true,
+    });
+  }
+  return {
+    ...audit,
+    soft_blockers,
+    answers: [
+      ...(audit.answers ?? []).filter((item) => !brainAnswers.some((draft) => draft.question_id === item.question_id)),
+      ...brainAnswers,
+    ],
+    brain_note: used
+      ? 'Second Brain filled what your notes could support. Review it, then apply. A blank box uses that approach.'
+      : 'Second Brain had no named work for these gaps, so they still stand.',
+  };
+}
+
 export async function runGapAnalysis(sessionId: string) {
   const sub = await requireSubscriber();
   const session = await getTailoringSession(sessionId, sub.id);
@@ -197,33 +285,39 @@ export async function runGapAnalysis(sessionId: string) {
       related_requirement: b.related_requirement,
     }));
 
-    const { gap_analysis, questions: rawQuestions } = await withUserAi(sub, () =>
-      analyzeResumeForJob(
-      resume.content_text,
-      {
-        title: job.title,
-        company: job.company,
-        description: job.description,
-      },
-      priorAnswers
-      )
-    );
-
-    const merged = mergeQuestionsWithBank(rawQuestions, bank);
+    const analyzed = await withUserAi(sub, async () => {
+      const notes = await brainNotesFor([job.title, job.description.slice(0, 6000)]);
+      const result = await analyzeResumeForJob(
+        resume.content_text,
+        {
+          title: job.title,
+          company: job.company,
+          description: job.description,
+        },
+        priorAnswers,
+        notes
+      );
+      const merged = mergeQuestionsWithBank(result.questions, bank);
+      const drafted = await draftBrainAnswers(notes, merged.questions, priorAnswers);
+      const brainAnswers = drafted.filter(
+        (draft) => !merged.answers.some((saved) => saved.question_id === draft.question_id)
+      );
+      return {
+        gap_analysis: result.gap_analysis,
+        questions: merged.questions,
+        answers: [...merged.answers, ...brainAnswers],
+        reusedCount: merged.reusedCount,
+      };
+    });
 
     await updateSession(sessionId, sub.id, {
       status: 'questioning',
-      gap_analysis,
-      questions: merged.questions,
-      answers: merged.answers,
+      gap_analysis: analyzed.gap_analysis,
+      questions: analyzed.questions,
+      answers: analyzed.answers,
     });
 
-    return {
-      gap_analysis,
-      questions: merged.questions,
-      answers: merged.answers,
-      reusedCount: merged.reusedCount,
-    };
+    return analyzed;
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Analysis failed';
     await updateSession(sessionId, sub.id, { status: 'failed', error_message: message });
@@ -554,6 +648,13 @@ async function runAtsAuditAndPatch(args: {
     rebuttal: r.rebuttal,
   }));
 
+  const followUpsClosed = atsFollowUpsAlreadyHandled(priorAudit);
+  const brainNotes = await brainNotesFor([
+    args.job.title,
+    args.job.description.slice(0, 6000),
+    ...args.fullAnswers.slice(0, 8).map((item) => `${item.related_requirement ?? ''} ${item.answer}`),
+  ]);
+
   // Single LLM call: audit + optional in-response patched draft.
   const { audit, patchedDraft } = await auditTailoredResumeForAts(
     draft,
@@ -562,7 +663,8 @@ async function runAtsAuditAndPatch(args: {
     [...args.fullAnswers, ...bankHints],
     prior,
     priorRebuttals,
-    atsFollowUpsAlreadyHandled(priorAudit)
+    followUpsClosed,
+    brainNotes
   );
 
   const merged = mergeQuestionsWithBank(audit.questions, bank);
@@ -585,7 +687,7 @@ async function runAtsAuditAndPatch(args: {
       })
     : args.outputText;
 
-  const nextAudit: AtsAudit = {
+  let nextAudit: AtsAudit = {
     ...audit,
     questions: unanswered,
     answers: [
@@ -594,6 +696,39 @@ async function runAtsAuditAndPatch(args: {
     ],
     rebuttals: priorAudit?.rebuttals,
   };
+
+  if (!followUpsClosed && (nextAudit.questions.length > 0 || nextAudit.soft_blockers.length > 0)) {
+    try {
+      const detailNotes =
+        (await brainNotesFor([
+          ...nextAudit.questions.map((question) => `${question.question} ${question.related_requirement}`),
+          ...nextAudit.soft_blockers.map(
+            (blocker) => `${blocker.requirement} ${blocker.reason} ${blocker.honest_approach}`
+          ),
+        ])) || brainNotes;
+      if (detailNotes) {
+        const resolved = await resolveFollowUpsFromBrain({
+          notes: detailNotes,
+          questions: nextAudit.questions.map((question) => ({
+            id: question.id,
+            question: question.question,
+            related_requirement: question.related_requirement,
+            context: question.context,
+          })),
+          blockers: nextAudit.soft_blockers.map((blocker) => ({
+            id: blocker.id,
+            requirement: blocker.requirement,
+            reason: blocker.reason,
+            honest_approach: blocker.honest_approach,
+          })),
+          priorAnswers: [...args.fullAnswers, ...bankHints],
+        });
+        nextAudit = applyBrainToAudit(nextAudit, resolved, true);
+      }
+    } catch {
+      // The audit still stands when Second Brain or the follow-up pass fails.
+    }
+  }
 
   return {
     output_text: outputText,

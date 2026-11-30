@@ -118,7 +118,7 @@ Or from the repo root: `npm run web:dev`.
    - **AI billing** — their own Anthropic or OpenAI key (required for anyone other than the site owner)
    - **Master resume** — upload/paste; used as the source library for tailoring
    - **Digest emails** — keyword hunt profiles (daily / every 3 days / weekly)
-5. **Resume tailoring** — open any job to tailor a version with that user's profile + resume (PDF/DOCX download). If the scraper never captured the posting, paste the description on that job and tailoring uses it. Clarifying answers accumulate on the profile.
+5. **Resume tailoring** — open any job to tailor a version with that user's profile + resume (PDF/DOCX download). If the scraper never captured the posting, paste the description on that job and tailoring uses it. Clarifying answers accumulate on the profile. On this PC, tailoring also reads the Second Brain vault (or `http://127.0.0.1:3847/api/recall` when that app is running) and drafts an answer or blocker approach only when a note names real work.
 6. **Manual jobs** — paste roles from outside the scrapers and tailor resumes
    for those too.
 

@@ -13,6 +13,8 @@ export type AtsSoftBlocker = {
   requirement: string;
   reason: string;
   honest_approach: string;
+  /** Approach was rewritten from Second Brain notes. */
+  from_brain?: boolean;
 };
 
 export type AtsQuestion = {
@@ -28,6 +30,8 @@ export type AtsAnswer = {
   answer: string;
   question?: string;
   related_requirement?: string;
+  /** Drafted from Second Brain notes. The candidate can still edit it. */
+  from_brain?: boolean;
 };
 
 export type AtsRebuttalKind = 'finding' | 'blocker';
@@ -64,6 +68,8 @@ export type AtsAudit = {
   score_before_apply?: number;
   /** When true, hide rebuttal/question UI — apply pass already handled or dismissed. */
   follow_ups_closed?: boolean;
+  /** What Second Brain could or could not ground for this pass. */
+  brain_note?: string;
   audited_at: string;
 };
 

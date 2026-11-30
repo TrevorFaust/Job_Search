@@ -421,6 +421,7 @@ function QuestionField({
   value,
   onChange,
   facts,
+  brainAnswer,
 }: {
   index: number;
   total: number;
@@ -428,9 +429,11 @@ function QuestionField({
   value: string;
   onChange: (value: string) => void;
   facts?: CandidateFact[];
+  brainAnswer?: string;
 }) {
   const factAnswer = matchCandidateFact(question, facts)?.answer;
-  const usingNotes = Boolean(factAnswer && value === factAnswer);
+  const usingBrain = Boolean(brainAnswer && value === brainAnswer);
+  const usingNotes = Boolean(!usingBrain && factAnswer && value === factAnswer);
   const chips: string[] = [];
   if (factAnswer) chips.push('Project notes');
   for (const chip of [...QUICK_CHIPS, ...(question.suggested_answers ?? [])]) {
@@ -445,7 +448,11 @@ function QuestionField({
         {total > 1 ? <span className="mr-1.5 text-ink-faint">{index + 1}.</span> : null}
         {displayQuestion(question.question)}
       </p>
-      {usingNotes ? (
+      {usingBrain ? (
+        <p className="text-xs text-emerald-800">
+          Drafted from your Second Brain. Edit anything that&apos;s off.
+        </p>
+      ) : usingNotes ? (
         <p className="text-xs text-emerald-800">
           Drafted from your project notes. Edit anything that&apos;s off.
         </p>
@@ -476,7 +483,7 @@ function QuestionField({
       <textarea
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        rows={usingNotes || value.length > 160 ? 5 : 2}
+        rows={usingBrain || usingNotes || value.length > 160 ? 5 : 2}
         placeholder="Short answer is enough"
         className="w-full rounded-lg border border-line bg-sheet px-3 py-1.5 text-sm text-ink"
       />
@@ -566,6 +573,19 @@ function KeywordPills({ label, terms, tone }: { label: string; terms: string[]; 
   );
 }
 
+function atsAnswerMap(audit: AtsAudit | null, facts?: CandidateFact[]) {
+  const map: Record<string, string> = {};
+  for (const answer of audit?.answers ?? []) {
+    if (answer.answer?.trim()) map[answer.question_id] = answer.answer;
+  }
+  return withFactDrafts(audit?.questions ?? [], map, facts);
+}
+
+function savedBrainAnswer(answers: TailorAnswer[] | undefined, id: string): string | undefined {
+  const saved = answers?.find((item) => item.question_id === id && item.from_brain && item.answer.trim());
+  return saved?.answer;
+}
+
 export function TailorWizard({
   job,
   session: initialSession,
@@ -615,12 +635,9 @@ export function TailorWizard({
     initialSession.page_preference ?? 'one'
   );
   const [fitMessage, setFitMessage] = useState<string | null>(null);
-  const [atsAnswers, setAtsAnswers] = useState<Record<string, string>>(() => {
-    const audit = isAtsAudit(initialSession.ats_audit) ? initialSession.ats_audit : null;
-    const map: Record<string, string> = {};
-    for (const a of audit?.answers ?? []) map[a.question_id] = a.answer;
-    return withFactDrafts(audit?.questions ?? [], map, identity?.facts);
-  });
+  const [atsAnswers, setAtsAnswers] = useState<Record<string, string>>(() =>
+    atsAnswerMap(isAtsAudit(initialSession.ats_audit) ? initialSession.ats_audit : null, identity?.facts)
+  );
   const [atsRebuttals, setAtsRebuttals] = useState<Record<string, string>>(() => {
     const audit = isAtsAudit(initialSession.ats_audit) ? initialSession.ats_audit : null;
     const map: Record<string, string> = {};
@@ -754,9 +771,7 @@ export function TailorWizard({
       setCoverLetterOutput(coverText ? normalizeCoverLetterBody(coverText, coverName) : '');
       setFitMessage(null);
       const audit = isAtsAudit(audited.ats_audit) ? audited.ats_audit : null;
-      const map: Record<string, string> = {};
-      for (const a of audit?.answers ?? []) map[a.question_id] = a.answer;
-      setAtsAnswers(withFactDrafts(audit?.questions ?? [], map, identity?.facts));
+      setAtsAnswers(atsAnswerMap(audit, identity?.facts));
       setAtsRebuttals({});
       setSession((s) => ({
         ...s,
@@ -837,7 +852,9 @@ export function TailorWizard({
           setOutput(result.output_text);
           setResumeDraft(resolveResumeFromOutput(result.output_text)?.draft ?? null);
           setFitMessage(null);
-          setAtsAnswers({});
+          setAtsAnswers(
+            atsAnswerMap(isAtsAudit(result.ats_audit) ? result.ats_audit : null, identity?.facts)
+          );
           setAtsRebuttals({});
         }
         if (target === 'cover-letter') {
@@ -1041,6 +1058,11 @@ export function TailorWizard({
                   {reusedCount} answer{reusedCount === 1 ? '' : 's'} reused from previous tailoring sessions.
                 </p>
               )}
+              {questions.some((q) => savedBrainAnswer(session.answers, q.id)) && (
+                <p className="mt-2 text-xs text-emerald-800">
+                  Second Brain drafted what your notes could support. Change anything that is off.
+                </p>
+              )}
             </div>
             {questions.length === 0 ? (
               <p className="text-sm text-ink-soft">
@@ -1056,6 +1078,7 @@ export function TailorWizard({
                   value={answers[q.id] ?? ''}
                   onChange={(value) => setAnswers((prev) => ({ ...prev, [q.id]: value }))}
                   facts={identity?.facts}
+                  brainAnswer={savedBrainAnswer(session.answers, q.id)}
                 />
               ))
             )}
@@ -1151,7 +1174,9 @@ export function TailorWizard({
                       const result = await refreshAtsAudit(session.id, resumeDraft);
                       setOutput(result.output_text);
                       setResumeDraft(resolveResumeFromOutput(result.output_text)?.draft ?? null);
-                      setAtsAnswers({});
+                      setAtsAnswers(
+                        atsAnswerMap(isAtsAudit(result.ats_audit) ? result.ats_audit : null, identity?.facts)
+                      );
                       setAtsRebuttals({});
                       setSession((s) => ({
                         ...s,
@@ -1195,6 +1220,10 @@ export function TailorWizard({
             </div>
           )}
 
+          {atsNeedsInput && atsAudit.brain_note ? (
+            <p className="text-xs text-emerald-800">{atsAudit.brain_note}</p>
+          ) : null}
+
           {atsNeedsInput && atsAudit.soft_blockers.length > 0 && (
             <div>
               <p className="text-xs font-medium uppercase tracking-wide text-brand">
@@ -1216,6 +1245,11 @@ export function TailorWizard({
                       {b.honest_approach ? (
                         <span className="mt-1 block text-xs text-ink-faint">
                           Approach: {b.honest_approach}
+                        </span>
+                      ) : null}
+                      {b.from_brain ? (
+                        <span className="mt-1 block text-xs text-emerald-800">
+                          From your Second Brain. A blank box applies this.
                         </span>
                       ) : null}
                       <label className="mt-2 block text-xs text-ink-faint" htmlFor={`blocker-${key}`}>
@@ -1320,6 +1354,7 @@ export function TailorWizard({
                       value={atsAnswers[q.id] ?? ''}
                       onChange={(value) => setAtsAnswers((prev) => ({ ...prev, [q.id]: value }))}
                       facts={identity?.facts}
+                      brainAnswer={savedBrainAnswer(atsAudit.answers, q.id)}
                     />
                   ))}
                 </>

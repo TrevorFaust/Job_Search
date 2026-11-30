@@ -58,6 +58,8 @@ export type TailorAnswer = {
   answer: string;
   question?: string;
   related_requirement?: string;
+  /** Drafted from Second Brain notes. The candidate can still edit it. */
+  from_brain?: boolean;
 };
 
 export type GenerateOptions = {
@@ -201,6 +203,7 @@ Only ask about this posting's unique gaps (a named tool, license, location const
 suggested_answers: 2–4 chips, each 1–4 words (Yes, No, Adjacent experience).
 Zero questions is the correct output when prior_answers already cover the gaps.
 If known_project_details cover a topic, you may still ask a short question; a draft answer will be prefilled for review. Do not contradict those notes.
+If second_brain_notes are present, treat them as the candidate's own career and project record. Do not contradict them. If they already name the tool, project, or job duty, do not ask that question.
 ${VOICE_RULES}
 
 Other rules:
@@ -459,7 +462,8 @@ function compactSuggestedAnswers(answers: string[] | undefined): string[] | unde
 export async function analyzeResumeForJob(
   resumeText: string,
   job: { title: string; company: string | null; description: string },
-  priorAnswers: TailorAnswer[] = []
+  priorAnswers: TailorAnswer[] = [],
+  brainNotes = ''
 ): Promise<{ gap_analysis: GapAnalysis; questions: TailorQuestion[] }> {
   const userPrompt = JSON.stringify({
     job: {
@@ -474,6 +478,7 @@ export async function analyzeResumeForJob(
       answer: f.answer,
     })),
     profile_notes: currentIdentity()?.contextNotes.trim().slice(0, 20000) || null,
+    second_brain_notes: brainNotes.trim().slice(0, 14000) || null,
     output_schema: {
       gap_analysis: {
         strong_matches: [{ skill: 'string', resume_evidence: 'string' }],
@@ -670,7 +675,8 @@ Rules:
 - NEVER invent employers, tools, degrees, certifications, or years of experience.
 - Soft blockers (years of experience, degrees, exact titles the candidate lacks) CAP the ceiling but do NOT invent claims.
 - honest_approach: a concrete way to explain experience already on the resume so this gap reads honestly. Name the role or project to lean on and the phrasing to use. Do not propose a new employer, tool, degree, or year count.
-- Be aggressive about rephrasing EXISTING facts to surface buried keywords and stronger evidence — only from the tailored draft + master resume + Q&A.
+- second_brain_notes, when present, are known facts from the candidate's notes and project chats. Use them with the master resume and Q&A. If they name a real project or tool, the honest_approach must name it. If they do not mention the requirement, the gap stands. A chat that only asks to build something is not experience. Scraped job listings and award-sponsor names are not his experience. Do not ask a question the notes already answer.
+- Be aggressive about rephrasing EXISTING facts to surface buried keywords and stronger evidence — only from the tailored draft + master resume + Q&A + second_brain_notes.
 - PUSH TO THE HONEST CEILING IN ONE PASS. In patched_draft, implement every safe improvement (reorder bullets, sharpen outcomes, mirror JD language, surface buried tools). Prefer experience and project bullets for new evidence.
 - PROFILE HARD LIMIT: 2-3 sentences, at most 4-5 wrapped lines (~480 characters). Never expand the profile to absorb ATS keywords — put those in bullets/skills instead. If the current profile is already long, shorten it while patching.
 - path_to_target: only what would be needed to break ABOVE the ceiling (usually new real experience the candidate does not have yet) — not edits you could still make to reach the ceiling.
@@ -838,7 +844,8 @@ export async function auditTailoredResumeForAts(
   answers: TailorAnswer[],
   priorAtsAnswers: TailorAnswer[] = [],
   priorRebuttals: Array<{ target_id: string; kind: string; rebuttal: string; label?: string }> = [],
-  followUpsAlreadyClosed = false
+  followUpsAlreadyClosed = false,
+  brainNotes = ''
 ): Promise<{ audit: AtsAudit; patchedDraft: ResumeDraft | null }> {
   const followUpsAlreadyDone =
     followUpsAlreadyClosed ||
@@ -870,8 +877,15 @@ export async function auditTailoredResumeForAts(
     '',
     followUpsAlreadyDone
       ? 'IMPORTANT: The candidate already answered/rebutted ATS follow-ups. Set questions, findings, and soft_blockers to []. Put residual limits only in ceiling_reasons / path_to_target / evidence_notes. Still patch toward the honest ceiling.'
-      : 'Ask short questions only for brand-new missing facts not covered above.',
+      : 'Ask short questions only for brand-new missing facts not covered above or in the second brain notes.',
     '',
+    ...(brainNotes.trim()
+      ? [
+          'Second brain notes (his notes and project chats — known facts, do not invent beyond them):',
+          brainNotes.trim().slice(0, 14000),
+          '',
+        ]
+      : []),
     'Known project details (may inform questions, do not contradict):',
     JSON.stringify(projectGrounding()),
     '',
@@ -962,6 +976,105 @@ export async function auditTailoredResumeForAts(
   }
 
   return { audit, patchedDraft: null };
+}
+
+const BRAIN_RESOLVE_SYSTEM = `You answer Trevor's job-application follow-ups using only the notes provided.
+
+Rules:
+- Answers are first person, as Trevor, in 1 to 4 sentences. Name the project, employer, or tool the note names.
+- honest_approach is an instruction to him, using "you", in 1 or 2 sentences. Name the project to lean on.
+- Only count work the notes say already happened: a shipped project, a tool in use, or a job duty. A chat that asks to build something is not experience. Scraped job listings and award-sponsor names are not his experience.
+- A vague note (dabbling, interested, learning) is not an implementation. Do not upgrade it.
+- If a previous answer covers the same fact, reuse that substance.
+- If the notes do not show the work, return an empty string. Do not write "no evidence" or "the gap stands".
+- Replace honest_approach only when the current one is conditional or unnamed (if any, otherwise, no named implementation) AND the notes name a specific project. Otherwise return an empty honest_approach.
+- Never invent a tool, employer, degree, certification, or year count.
+- Never use em dashes or en dashes.
+- JSON only. No markdown fences.`;
+
+function usableBrainText(text: string, max: number): string {
+  const cleaned = text
+    .replace(/\s*[—–―−]\s*/g, ', ')
+    .replace(/\s--\s/g, ', ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned.length < 12) return '';
+  if (/^(n\/?a|none|no|unknown|not found|no evidence|gap stands)\b/i.test(cleaned)) return '';
+  if (/notes do not|no named|cannot find|can't find|do not show|does not show|not mentioned|no mention|gap stands/i.test(cleaned)) {
+    return '';
+  }
+  return cleaned.slice(0, max);
+}
+
+/** Fill leftover ATS questions and rewrite vague blocker approaches from Second Brain notes. */
+export async function resolveFollowUpsFromBrain(input: {
+  notes: string;
+  questions: Array<{ id: string; question: string; related_requirement: string; context?: string }>;
+  blockers: Array<{ id: string; requirement: string; reason: string; honest_approach: string }>;
+  priorAnswers: Array<{ question?: string; related_requirement?: string; answer: string }>;
+}): Promise<{
+  answers: Array<{ id: string; answer: string }>;
+  approaches: Array<{ id: string; honest_approach: string }>;
+}> {
+  const empty = { answers: [], approaches: [] };
+  if (!input.notes.trim()) return empty;
+  if (!input.questions.length && !input.blockers.length) return empty;
+
+  const user = JSON.stringify({
+    notes: input.notes.slice(0, 14000),
+    prior_answers: input.priorAnswers.slice(0, 16).map((item) => ({
+      question: item.question ?? '',
+      related_requirement: item.related_requirement ?? '',
+      answer: item.answer.slice(0, 400),
+    })),
+    questions: input.questions.slice(0, 6),
+    blockers: input.blockers.slice(0, 6),
+    output_schema: {
+      answers: [{ id: 'question id', answer: 'first person, or empty string' }],
+      approaches: [{ id: 'blocker id', honest_approach: 'instruction using you, or empty string' }],
+    },
+  });
+
+  const runtime = getClientRuntime();
+  const raw = await claudeText(
+    BRAIN_RESOLVE_SYSTEM,
+    `Resolve these follow-ups from the notes. Return JSON only.\n\n${user}`,
+    1800,
+    runtime.interviewModel
+  );
+  if (!raw) return empty;
+
+  let parsed: {
+    answers?: Array<{ id?: string; answer?: string }>;
+    approaches?: Array<{ id?: string; honest_approach?: string }>;
+  };
+  try {
+    parsed = parseJsonResponse(raw);
+  } catch {
+    return empty;
+  }
+
+  const questionIds = new Set(input.questions.map((item) => item.id));
+  const blockerIds = new Set(input.blockers.map((item) => item.id));
+  return {
+    answers: (parsed.answers ?? [])
+      .map((item) => ({
+        id: String(item.id ?? '').trim(),
+        answer: usableBrainText(String(item.answer ?? ''), 600),
+      }))
+      .filter((item) => questionIds.has(item.id) && item.answer),
+    approaches: (parsed.approaches ?? [])
+      .map((item) => ({
+        id: String(item.id ?? '').trim(),
+        honest_approach: usableBrainText(String(item.honest_approach ?? ''), 420),
+      }))
+      .filter(
+        (item) =>
+          blockerIds.has(item.id) &&
+          item.honest_approach &&
+          !/\bif any\b|\botherwise\b|\bgap stands\b|\bno named\b/i.test(item.honest_approach)
+      )
+  };
 }
 
 /** One-shot: apply answers/rebuttals + return patched draft and fresh audit. */
