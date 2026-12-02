@@ -11,7 +11,6 @@ import { saveBoardHref } from '@/lib/board-state';
 import { normalizeApplicationStage } from '@/lib/applications';
 import { JobBoard } from './JobBoard';
 import { BoardSkeleton } from './BoardSkeleton';
-import { DigestRunNotice } from './DigestRunNotice';
 
 const TAB_VIEWS: BoardView[] = ['all', 'preferred', 'priority', 'started', 'applied'];
 
@@ -163,7 +162,6 @@ export function BoardPageClient() {
 
   return (
     <div>
-      {signedIn ? <DigestRunNotice /> : null}
       <JobBoard
         jobs={data?.jobs ?? []}
         total={data?.total ?? 0}

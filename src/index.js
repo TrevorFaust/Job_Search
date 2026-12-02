@@ -278,7 +278,7 @@ async function main() {
     await recordDigestResult({ id: digestRunId, status: 'success', notices: failures });
   }
   if (failures.length) {
-    console.warn(`Digest finished with ${failures.length} problem(s). They are on the site.`);
+    console.warn(`Digest finished with ${failures.length} problem(s).`);
   }
 }
 

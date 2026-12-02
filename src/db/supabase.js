@@ -72,7 +72,7 @@ export async function recordScrapeAt(at = new Date()) {
   if (error) console.warn(`Record last scrape time failed: ${error.message}`);
 }
 
-/** Open a digest_runs row so a crash later can be shown on the site. */
+/** Open a digest_runs row so a crash can be recorded. */
 export async function startDigestRun() {
   const { data, error } = await getDb()
     .from('digest_runs')
