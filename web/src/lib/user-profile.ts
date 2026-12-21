@@ -337,8 +337,8 @@ function trevorSeed(subscriberId: string) {
             locked: true,
             includeByDefault: true,
             bullets: [
-              'Grew a 7-person inside sales and applications team covering the Pacific Northwest, tying distributor training to weekly Power BI pipeline reviews.',
-              'Raised customer retention about 20% by installing a follow-up cadence and quoting playbook for regional distributors.',
+              'Grew a 7-person inside sales and applications team covering the Pacific Northwest.',
+              'Raised customer retention about 20% with a follow-up cadence and quoting playbook for distributors.',
             ].map((text) => ({ text })),
           },
           {
@@ -346,8 +346,8 @@ function trevorSeed(subscriberId: string) {
             locked: false,
             includeByDefault: true,
             bullets: [
-              'Cut about $2M in cost and 700 labor hours by redesigning a production process and locking the new standard into the plant schedule.',
-              'Built Excel and VBA tools that scheduled jobs and labor so supervisors could see capacity gaps before the shift started.',
+              'Cut about $2M in cost and 700 labor hours by redesigning a production process.',
+              'Built Excel and VBA tools so supervisors could see capacity gaps before the shift started.',
             ].map((text) => ({ text })),
           },
         ],
@@ -362,7 +362,7 @@ function trevorSeed(subscriberId: string) {
         locked: false,
         includeByDefault: false,
         bullets: [
-          'Built a personal job board in Next.js that scores listings against a resume corpus and stores tailored drafts per role.',
+          'Built a personal Next.js job board that scores listings against a resume and stores tailored drafts.',
         ].map((text) => ({ text })),
       },
       APARTMENT_HUNT_PROJECT,

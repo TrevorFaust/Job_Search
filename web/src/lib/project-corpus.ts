@@ -17,13 +17,13 @@ export const DRAFTDNA_PROJECT = {
   includeByDefault: true,
   bullets: [
     {
-      text: 'Shipped Draft DNA (draftdna.com): a production Vite/React 18/TypeScript SPA on Vercel with Supabase Postgres, Auth, Realtime, and Deno Edge Functions for 2026 fantasy rankings, mocks, leagues, and contests.',
+      text: 'Built DraftDNA (draftdna.com), a live fantasy site for 2026 rankings, mocks, leagues, and contests.',
     },
     {
-      text: 'Implemented community consensus as a weighted average: vendor baseline ranks count as 100 votes per player and each signed-in board counts as 1, so one user cannot swing ADP.',
+      text: 'Stored player, depth-chart, and draft data in PostgreSQL on Supabase.',
     },
     {
-      text: 'Built multiplayer mocks as Postgres-authoritative state: invite/open lobbies, pick-clock RPCs, SQL BPA autodraft, Realtime plus poll fallback, and 10-minute idle expiry.',
+      text: 'Weighted community ranks so a vendor baseline counts as 100 votes and each signed-in board counts as 1.',
     },
   ],
 };
@@ -44,13 +44,13 @@ export const SCOUTDNA_PROJECT = {
   includeByDefault: false,
   bullets: [
     {
-      text: 'Built a 32-team NFL digest that collects Reddit, ESPN RSS, YouTube, and podcasts into Postgres, then composes a cited weekly recap with Anthropic Claude after a Tuesday usage sync.',
+      text: 'Built a daily NFL digest that collects Reddit, ESPN, YouTube, and podcast notes into Postgres.',
     },
     {
-      text: 'Integrated with an existing DraftDNA database using newsletter_* tables so collect/compose does not collide with public.teams, while still reading depth, players, and usage.',
+      text: 'Composes a weekly 32-team recap with Claude after a Tuesday usage sync.',
     },
     {
-      text: 'Shipped a camp-signal queue: Claude extracts up/down mentions, code scores a 7-day window with reprint collapse, and battles only change after an approve API writes an audit row.',
+      text: 'Holds camp-battle changes until a person approves the proposed move.',
     },
   ],
 };
@@ -73,7 +73,7 @@ export const APARTMENT_HUNT_PROJECT = {
   includeByDefault: false,
   bullets: [
     {
-      text: 'Built a personal TypeScript pipeline that scrapes rental sites once daily, upserts into Supabase Postgres, and emails a new-listings digest via Resend.',
+      text: 'Built a daily rental scrape that writes new listings into Supabase Postgres and emails a digest.',
     },
     {
       text: 'Scheduled the scrape on GitHub Actions with headed Chrome under Xvfb so Apartments.com bot checks do not fail the run.',
@@ -102,13 +102,13 @@ export const FANTASY_BLOG_PROJECT = {
   includeByDefault: false,
   bullets: [
     {
-      text: 'Migrated a Wix fantasy-league blog to a Next.js 16 / React 19 site with statically generated season and post routes for 23 recaps across 2023–2025.',
+      text: 'Moved a Wix fantasy-league blog to Next.js, with season pages for 23 recaps from 2023-2025.',
     },
     {
-      text: 'Built a Playwright crawler and content compiler that remaps Wix “Copy of …” URLs onto clean /[year]/[slug] routes and emits a typed site.json source of truth.',
+      text: 'Built a Playwright crawler that remaps old Wix URLs onto clean year and slug routes.',
     },
     {
-      text: 'Replaced git-hosted images with Wix CDN URLs after a cover PNG exceeded 8 MB, cutting deploy payload while keeping next/image remotePatterns locked to static.wixstatic.com.',
+      text: 'Moved cover images to the Wix CDN after one PNG exceeded 8 MB.',
     },
   ],
 };
@@ -136,7 +136,7 @@ export const PERSONAL_WEBSITE_PROJECT = {
       text: 'Kept project copy, tags, and contact URLs in a typed src/data/site.ts module so updates are data changes rather than layout rewrites.',
     },
     {
-      text: 'Published on every push to main with GitHub Actions (npm ci, astro build, Pages artifact deploy) and public/.nojekyll so hashed _astro assets are not dropped by Jekyll.',
+      text: 'Publishes the site on every push to main with GitHub Actions.',
     },
   ],
 };
