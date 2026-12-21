@@ -2,6 +2,7 @@
 
 import { completeLlmText, defaultModelFor, type LlmProvider } from './llm-runtime';
 import { getJobById } from './resume-queries';
+import { polishResumeCopy } from './resume-copy';
 import type { ResumeDraft, ResumeJob, ResumeProject, ResumeSkillGroup } from './resume-template';
 
 export type GuestTailorResult = {
@@ -32,9 +33,9 @@ function asBullets(value: unknown): { text: string }[] {
   if (!Array.isArray(value)) return [];
   return value
     .map((item) => {
-      if (typeof item === 'string') return { text: item.trim() };
+      if (typeof item === 'string') return { text: polishResumeCopy(item.trim()) };
       if (item && typeof item === 'object' && 'text' in item && typeof item.text === 'string') {
-        return { text: item.text.trim() };
+        return { text: polishResumeCopy(item.text.trim()) };
       }
       return null;
     })
@@ -154,7 +155,7 @@ export async function guestTailorResume(input: {
     source: 'user' as const,
   };
 
-  const resumeSystem = `You tailor a resume to one job. Use only facts from the pasted resume. Do not invent employers, titles, dates, degrees, tools, or metrics. Output one JSON object and nothing else.
+  const resumeSystem = `You tailor a resume to one job. Use only facts from the pasted resume. Do not invent employers, titles, dates, degrees, tools, or metrics. Write for a hiring manager. Never copy similarity cutoffs, token or ratio scores, cron expressions, table names, or model version IDs such as Claude Sonnet. Output one JSON object and nothing else.
 
 Shape:
 {"header":{"name":"","location":"","contact":""},"profile":"2-3 sentences","experience":[{"company":"","locationDates":", City · Dates","roles":[{"title":"","bullets":[{"text":""}]}]}],"projects":[{"title":"","bullets":[{"text":""}]}],"skills":[{"heading":"","items":[""]}]}`;

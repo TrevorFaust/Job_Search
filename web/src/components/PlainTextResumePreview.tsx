@@ -52,7 +52,7 @@ export function PlainTextResumePreview({ text }: Props) {
           width: '8.5in',
           minHeight: '11in',
           padding: '0.75in',
-          fontFamily: "Cambria, Caladea, 'Times New Roman', serif",
+          fontFamily: "Cambria, var(--font-resume), Caladea, 'Times New Roman', serif",
           fontSize: '11pt',
           lineHeight: 1.25,
         }}

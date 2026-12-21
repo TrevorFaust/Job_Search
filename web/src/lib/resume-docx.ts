@@ -10,6 +10,23 @@ import {
 } from 'docx';
 import type { ResumeFormatMeta } from './resume-structure';
 import { parseResumeBlocks } from './resume-structure';
+import {
+  BODY_SIZE,
+  BOTTOM_MARGIN,
+  LEFT,
+  LINE_HEIGHT,
+  NAME_SIZE,
+  PAGE_HEIGHT,
+  PAGE_WIDTH,
+  RESUME_ACCENT,
+  RULE_RIGHT,
+  SECTION_TITLES,
+  TOP_NAME_Y,
+  defaultResumeEducation,
+  defaultResumeHeader,
+  projectSectionTitle,
+  type ResumeDraft,
+} from './resume-template';
 
 const FONT = 'Calibri';
 const BODY = 22;
@@ -117,6 +134,191 @@ export async function textToDocxBuffer(
               bottom: convertInchesToTwip(0.5),
               left: convertInchesToTwip(0.5),
               right: convertInchesToTwip(0.5),
+            },
+          },
+        },
+        children,
+      },
+    ],
+  });
+
+  return Buffer.from(await Packer.toBuffer(doc));
+}
+
+const TEMPLATE_FONT = 'Cambria';
+const LINE_TWIP = Math.round(LINE_HEIGHT * 20);
+const BODY_HALF_POINTS = BODY_SIZE * 2;
+const NAME_HALF_POINTS = NAME_SIZE * 2;
+const ACCENT = RESUME_ACCENT.replace('#', '');
+
+function ptToTwip(pt: number) {
+  return Math.round(pt * 20);
+}
+
+function templateRun(
+  text: string,
+  opts?: { bold?: boolean; italics?: boolean; size?: number; color?: string }
+) {
+  return new TextRun({
+    text,
+    font: TEMPLATE_FONT,
+    size: opts?.size ?? BODY_HALF_POINTS,
+    bold: opts?.bold,
+    italics: opts?.italics,
+    color: opts?.color,
+  });
+}
+
+function templateParagraph(
+  children: TextRun[],
+  opts?: { center?: boolean; before?: number; after?: number }
+) {
+  return new Paragraph({
+    alignment: opts?.center ? AlignmentType.CENTER : AlignmentType.LEFT,
+    spacing: {
+      before: opts?.before ?? 0,
+      after: opts?.after ?? 0,
+      line: LINE_TWIP,
+      lineRule: 'exact',
+    },
+    children,
+  });
+}
+
+function templateSection(title: string) {
+  return new Paragraph({
+    spacing: { before: ptToTwip(8), after: 0, line: LINE_TWIP, lineRule: 'exact' },
+    border: {
+      top: { style: BorderStyle.SINGLE, size: 8, color: '888888', space: 1 },
+    },
+    children: [templateRun(title, { bold: true, italics: true, color: ACCENT })],
+  });
+}
+
+function templateBullet(text: string) {
+  return new Paragraph({
+    spacing: { before: 0, after: 0, line: LINE_TWIP, lineRule: 'exact' },
+    indent: { left: ptToTwip(11), hanging: ptToTwip(11) },
+    children: [templateRun(`- ${text}`)],
+  });
+}
+
+/** One-page Cambria resume matching the PDF template, not the legacy Calibri export. */
+export async function draftToDocxBuffer(draft: ResumeDraft): Promise<Buffer> {
+  const header = draft.header ?? defaultResumeHeader();
+  const education = draft.education ?? defaultResumeEducation();
+  const children: Paragraph[] = [];
+
+  if (header.name.trim()) {
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 0, after: 0, line: Math.round(29.4 * 20), lineRule: 'exact' },
+        border: {
+          top: { style: BorderStyle.SINGLE, size: 8, color: ACCENT, space: 1 },
+          bottom: { style: BorderStyle.SINGLE, size: 8, color: ACCENT, space: 1 },
+          left: { style: BorderStyle.SINGLE, size: 8, color: ACCENT, space: 1 },
+          right: { style: BorderStyle.SINGLE, size: 8, color: ACCENT, space: 1 },
+        },
+        children: [templateRun(header.name, { bold: true, size: NAME_HALF_POINTS, color: ACCENT })],
+      })
+    );
+  }
+  if (header.location.trim()) {
+    children.push(templateParagraph([templateRun(header.location)], { center: true }));
+  }
+  if (header.contact.trim()) {
+    children.push(templateParagraph([templateRun(header.contact)], { center: true }));
+  }
+
+  children.push(templateSection(SECTION_TITLES.profile));
+  if (draft.profile.trim()) {
+    children.push(templateParagraph([templateRun(draft.profile)]));
+  }
+
+  children.push(templateSection(SECTION_TITLES.education));
+  if (`${education.schoolBold}${education.schoolRest}`.trim()) {
+    children.push(
+      templateParagraph([
+        templateRun(education.schoolBold, { bold: true }),
+        templateRun(education.schoolRest),
+      ])
+    );
+  }
+  if (education.degree.trim()) {
+    children.push(templateParagraph([templateRun(education.degree, { bold: true })]));
+  }
+  if (education.minors.trim()) {
+    children.push(templateParagraph([templateRun(education.minors)]));
+  }
+
+  children.push(templateSection(SECTION_TITLES.experience));
+  for (const job of draft.experience) {
+    children.push(
+      templateParagraph([
+        templateRun(job.company, { bold: true }),
+        templateRun(job.locationDates),
+      ])
+    );
+    for (const role of job.roles) {
+      if (role.title.trim()) {
+        children.push(
+          new Paragraph({
+            spacing: { before: 0, after: 0, line: LINE_TWIP, lineRule: 'exact' },
+            children: [templateRun(role.title, { italics: true })],
+          })
+        );
+      }
+      for (const bullet of role.bullets) {
+        if (bullet.text.trim()) children.push(templateBullet(bullet.text));
+      }
+    }
+  }
+
+  children.push(templateSection(projectSectionTitle(draft)));
+  for (const project of draft.projects) {
+    if (project.title.trim()) {
+      children.push(
+        new Paragraph({
+          spacing: { before: 0, after: 0, line: LINE_TWIP, lineRule: 'exact' },
+          children: [templateRun(project.title, { italics: true })],
+        })
+      );
+    }
+    if (project.subtitle?.trim()) {
+      children.push(templateParagraph([templateRun(project.subtitle, { italics: true })]));
+    }
+    for (const bullet of project.bullets) {
+      if (bullet.text.trim()) children.push(templateBullet(bullet.text));
+    }
+  }
+
+  children.push(templateSection(SECTION_TITLES.skills));
+  draft.skills.forEach((group, idx) => {
+    children.push(
+      templateParagraph([templateRun(group.heading, { italics: true })], {
+        center: true,
+        before: idx > 0 ? LINE_TWIP : 0,
+      })
+    );
+    const items = group.items.map((item) => item.trim()).filter(Boolean).join(' | ');
+    if (items) children.push(templateParagraph([templateRun(items)], { center: true }));
+  });
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            size: {
+              width: ptToTwip(PAGE_WIDTH),
+              height: ptToTwip(PAGE_HEIGHT),
+            },
+            margin: {
+              top: ptToTwip(TOP_NAME_Y),
+              bottom: ptToTwip(BOTTOM_MARGIN),
+              left: ptToTwip(LEFT),
+              right: ptToTwip(PAGE_WIDTH - RULE_RIGHT),
             },
           },
         },

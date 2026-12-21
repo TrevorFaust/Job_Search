@@ -18,6 +18,8 @@ export const SKILLS_MAX_LINES = 2;
 export const BODY_SIZE = 11;
 export const NAME_SIZE = 26;
 export const LINE_HEIGHT = 12.9;
+/** Resume sheet type. Cambria on Windows; Caladea is the bundled metric-compatible fallback. */
+export const RESUME_FONT_FAMILY = "Cambria, var(--font-resume), Caladea, 'Times New Roman', serif";
 export const LINE_GAP = LINE_HEIGHT - BODY_SIZE;
 /**
  * Leftover letter-page space that still reads as a full sheet.

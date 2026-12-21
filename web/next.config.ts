@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
   turbopack: {
     root,
   },
+  // Resume PDFs register Caladea/Cambria from web/fonts at runtime.
+  outputFileTracingIncludes: {
+    '/*': ['./fonts/**/*'],
+  },
 };
 
 export default nextConfig;

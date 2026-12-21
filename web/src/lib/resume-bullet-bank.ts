@@ -35,7 +35,7 @@ const PACKS: BulletPack[] = [
       'Built a 32-team NFL digest that collects Reddit, ESPN RSS, YouTube, and podcasts into Postgres, then composes a cited weekly recap with Anthropic Claude after a Tuesday usage sync.',
       'Integrated with an existing DraftDNA database using newsletter_* tables so collect/compose does not collide with public.teams, while still reading depth, players, and usage.',
       'Shipped a camp-signal queue: Claude extracts up/down mentions, code scores a 7-day window with reprint collapse, and battles only change after an approve API writes an audit row.',
-      'Clustered beat notes with thefuzz title matching at 72 and stitched weekly story arcs so midweek will-play previews close against later box scores.',
+      'Clustered near-duplicate beat notes and stitched weekly story arcs so midweek will-play previews close against later box scores.',
       'Synced nflverse parquet (rosters, depth, snaps, weekly stats, schedules) plus ESPN preseason boxes into player_week_usage and team_week_results for cited PPR and share copy.',
       'Ran dual schedulers (Windows 1am/3am PT and GitHub Actions ubuntu-latest, collect job up to 8 hours) so ingest continues if the desktop is off.',
       'Shipped a Next.js 15 review UI for rumor confirm/reject with optional Claude rewrite, usage board, camp proposals, and a publish route.',

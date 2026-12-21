@@ -59,7 +59,7 @@ import {
 } from './user-profile';
 import { applyLockedStructure, parseResumeOutput, plainTextToResumeDraft, serializeResumeOutput } from './resume-draft';
 import { fitResumeToPage } from './resume-fit';
-import { capSkillGroupsToLines } from './resume-pdf';
+import { capSkillGroupsToLines, measureResumeDraft } from './resume-pdf';
 import type { ResumeDraft } from './resume-template';
 
 const COOKIE_NAME = 'jh_token';
@@ -1000,6 +1000,11 @@ export async function saveResumeDraft(sessionId: string, draft: ResumeDraft) {
     status: 'done',
   });
   return { draft: locked };
+}
+
+export async function measureResumeLayout(draft: ResumeDraft) {
+  await requireSubscriber();
+  return measureResumeDraft(capSkillGroupsToLines(draft));
 }
 
 export async function fitResumeDraft(sessionId: string, draft: ResumeDraft) {

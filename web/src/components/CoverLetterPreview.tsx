@@ -97,7 +97,7 @@ export function CoverLetterPreview({
             width: '8.5in',
             minHeight: readOnly ? undefined : '11in',
             padding: '1in',
-            fontFamily: "Cambria, Caladea, 'Times New Roman', serif",
+            fontFamily: "Cambria, var(--font-resume), Caladea, 'Times New Roman', serif",
             fontSize: '11pt',
             color: '#000',
           }}

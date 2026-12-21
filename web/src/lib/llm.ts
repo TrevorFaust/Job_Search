@@ -220,6 +220,12 @@ const PUNCTUATION_RULE = `PUNCTUATION (hard, non-negotiable):
 - Use a comma, a period, a colon, or the word "to" instead.
 - ASCII hyphen is allowed only in dates and compound words (Feb 2021-Present, Power BI, well-known).`;
 
+const RESUME_LANGUAGE_RULE = `RESUME LANGUAGE (hard, non-negotiable):
+- Write for a hiring manager, not a code review. Translate project notes into outcomes, methods, and tools.
+- Never copy implementation internals onto the resume: similarity cutoffs, ratio scores, token counts, cron expressions, table names, env vars, file paths, or model version IDs.
+- Do not write token_sort_ratio, thefuzz thresholds, ">= 72", or numbered match scores.
+- If a model name matters, write Claude or Anthropic Claude. Never write Claude Sonnet, claude-sonnet-4-6, or any snapshot/version id.`;
+
 function identityJobOutline() {
   const identity = currentIdentity();
   if (!identity?.experience.length) {
@@ -293,6 +299,8 @@ ${identityJobOutline()}
 
 ${PUNCTUATION_RULE}
 
+${RESUME_LANGUAGE_RULE}
+
 The one-pager must be DENSE. A short resume is a failed draft. 45 lines is fine if they fill the page. More than about an inch of empty space under the skills is a failure.
 
 Default packed page:
@@ -328,6 +336,8 @@ ${identityJobOutline()}
 
 ${PUNCTUATION_RULE}
 
+${RESUME_LANGUAGE_RULE}
+
 Respond with a single JSON object only. No markdown fences, no resume header/education text.`;
 }
 
@@ -340,6 +350,8 @@ function fillSystemPrompt() {
   return `You densify an existing tailored resume JSON so it fills one US Letter page. Output JSON only.
 
 ${PUNCTUATION_RULE}
+
+${RESUME_LANGUAGE_RULE}
 
 - Keep the same header and education text. Do not rewrite name, contact, or school lines.
 - Keep profile at 2-3 sentences wrapping to about 4-5 lines. Do not add a fourth sentence.
@@ -679,6 +691,7 @@ Rules:
 - Be aggressive about rephrasing EXISTING facts to surface buried keywords and stronger evidence — only from the tailored draft + master resume + Q&A + second_brain_notes.
 - PUSH TO THE HONEST CEILING IN ONE PASS. In patched_draft, implement every safe improvement (reorder bullets, sharpen outcomes, mirror JD language, surface buried tools). Prefer experience and project bullets for new evidence.
 - PROFILE HARD LIMIT: 2-3 sentences, at most 4-5 wrapped lines (~480 characters). Never expand the profile to absorb ATS keywords — put those in bullets/skills instead. If the current profile is already long, shorten it while patching.
+- Never put implementation internals on the resume: no similarity cutoffs, token/ratio scores, cron expressions, table names, or model version IDs such as Claude Sonnet. Write Claude if the tool matters.
 - path_to_target: only what would be needed to break ABOVE the ceiling (usually new real experience the candidate does not have yet) — not edits you could still make to reach the ceiling.
 - When safe patches exist, return patched_draft: the FULL updated resume sections (profile, experience, projects, skills) with targeted edits applied. Do not rewrite from scratch. If no safe patches, set patched_draft to null and set score = ceiling for the current draft.
 - auto_patch_notes: short list of what you changed in patched_draft. Empty if patched_draft is null.
@@ -710,6 +723,7 @@ Rules:
 - NEVER invent employers, tools, degrees, certifications, or years of experience.
 - PUSH TO THE HONEST CEILING IN THIS ONE PASS.
 - PROFILE HARD LIMIT: 2-3 sentences, at most 4-5 wrapped lines. Do not grow the profile; put new evidence in experience/project bullets.
+- Never put implementation internals on the resume: no similarity cutoffs, token/ratio scores, cron expressions, table names, or model version IDs such as Claude Sonnet. Write Claude if the tool matters.
 - path_to_target: only what would break ABOVE the new ceiling (new experience they still lack) — not remaining edits to reach the ceiling.
 - Return the full updated draft sections plus a fresh ATS audit of the UPDATED draft.
 - findings, soft_blockers, and questions MUST be empty arrays [] after this pass (follow-ups are closed). Put residual explanation in evidence_notes, path_to_target, and ceiling_reasons only.

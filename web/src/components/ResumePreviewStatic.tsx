@@ -9,6 +9,7 @@ import {
   defaultResumeHeader,
   educationLine,
   projectSectionTitle,
+  RESUME_FONT_FAMILY,
   SECTION_TITLES,
   TOP_NAME_Y,
 } from '@/lib/resume-template';
@@ -19,8 +20,9 @@ type Props = {
 
 const sheetStyle = {
   width: '8.5in',
+  minHeight: '11in',
   padding: `${TOP_NAME_Y}pt 21pt ${BOTTOM_MARGIN}pt 18pt`,
-  fontFamily: "Cambria, Caladea, 'Times New Roman', serif",
+  fontFamily: RESUME_FONT_FAMILY,
   fontSize: '11pt',
   lineHeight: '12.9pt',
   color: '#000',

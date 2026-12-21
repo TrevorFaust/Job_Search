@@ -1,8 +1,8 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { composeCoverLetter } from '@/lib/cover-letter';
-import { applyLockedStructure, draftToPlainText, parseResumeOutput } from '@/lib/resume-draft';
-import { textToDocxBuffer } from '@/lib/resume-docx';
+import { applyLockedStructure, parseResumeOutput } from '@/lib/resume-draft';
+import { draftToDocxBuffer, textToDocxBuffer } from '@/lib/resume-docx';
 import { coverLetterToPdfBuffer, draftToPdfBuffer, textToPdfBuffer } from '@/lib/resume-pdf';
 import { getSubscriberByToken } from '@/lib/queries';
 import { extractResumeStructure } from '@/lib/resume-structure';
@@ -70,7 +70,7 @@ export async function GET(request: Request, { params }: { params: Params }) {
       buffer =
         format === 'pdf'
           ? await draftToPdfBuffer(locked)
-          : await textToDocxBuffer(draftToPlainText(locked), formatMeta);
+          : await draftToDocxBuffer(locked);
     } else {
       buffer =
         format === 'pdf'

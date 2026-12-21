@@ -6,6 +6,7 @@ import {
   BOTTOM_MARGIN,
   FULL_PAGE_SLACK_LINES,
   LINE_HEIGHT,
+  RESUME_FONT_FAMILY,
   SECTION_TITLES,
   TOP_NAME_Y,
   companyLine,
@@ -17,6 +18,7 @@ import {
   projectSectionTitle,
 } from '@/lib/resume-template';
 import { suggestedBulletsFor } from '@/lib/resume-bullet-bank';
+import { measureResumeLayout } from '@/lib/resume-actions';
 
 type Props = {
   draft: ResumeDraft;
@@ -30,7 +32,14 @@ const SHEET_IN = 11;
 
 function autosize(el: HTMLTextAreaElement) {
   el.style.height = '0px';
-  el.style.height = `${el.scrollHeight}px`;
+  const line = parseFloat(getComputedStyle(el).lineHeight);
+  const raw = el.scrollHeight;
+  if (!Number.isFinite(line) || line <= 0) {
+    el.style.height = `${raw}px`;
+    return;
+  }
+  const lines = Math.max(1, Math.round(raw / line));
+  el.style.height = `${lines * line}px`;
 }
 
 function AutoTextarea({
@@ -132,30 +141,38 @@ export function ResumePreview({ draft, onChange, saving, saved, readOnly = false
   const [emptyLines, setEmptyLines] = useState(0);
 
   useEffect(() => {
-    const content = contentRef.current;
-    const sheet = sheetRef.current;
-    if (!content || !sheet) return;
-
-    const measure = () => {
-      if (sheet.offsetWidth < 200) return;
-      const pageHeight = sheet.offsetWidth * (SHEET_IN / 8.5);
-      const style = getComputedStyle(sheet);
-      const available =
-        pageHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
-      const linePx = LINE_HEIGHT * (96 / 72);
-      const extra = content.scrollHeight - available;
-      const nextOverflow = extra > linePx ? Math.ceil(extra / linePx) : 0;
-      const nextEmpty = nextOverflow > 0 ? 0 : Math.max(0, Math.round(-extra / linePx));
-      setOverflowLines((prev) => (prev === nextOverflow ? prev : nextOverflow));
-      setEmptyLines((prev) => (prev === nextEmpty ? prev : nextEmpty));
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void measureResumeLayout(draft)
+        .then((layout) => {
+          if (cancelled) return;
+          const nextOverflow = layout.fits
+            ? 0
+            : Math.max(1, Math.ceil(Math.max(layout.overflowPt, LINE_HEIGHT) / LINE_HEIGHT));
+          const nextEmpty = layout.fits ? Math.max(0, Math.round(layout.slackPt / LINE_HEIGHT)) : 0;
+          setOverflowLines((prev) => (prev === nextOverflow ? prev : nextOverflow));
+          setEmptyLines((prev) => (prev === nextEmpty ? prev : nextEmpty));
+        })
+        .catch(() => {
+          const content = contentRef.current;
+          const sheet = sheetRef.current;
+          if (!content || !sheet || sheet.offsetWidth < 200) return;
+          const pageHeight = sheet.offsetWidth * (SHEET_IN / 8.5);
+          const style = getComputedStyle(sheet);
+          const available =
+            pageHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+          const linePx = LINE_HEIGHT * (96 / 72);
+          const extra = content.scrollHeight - available;
+          const nextOverflow = extra > linePx ? Math.ceil(extra / linePx) : 0;
+          const nextEmpty = nextOverflow > 0 ? 0 : Math.max(0, Math.round(-extra / linePx));
+          setOverflowLines((prev) => (prev === nextOverflow ? prev : nextOverflow));
+          setEmptyLines((prev) => (prev === nextEmpty ? prev : nextEmpty));
+        });
+    }, 200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
     };
-
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(content);
-    const fonts = document.fonts;
-    void fonts?.ready.then(measure);
-    return () => observer.disconnect();
   }, [draft]);
 
   const header = draft.header ?? defaultResumeHeader();
@@ -190,8 +207,9 @@ export function ResumePreview({ draft, onChange, saving, saved, readOnly = false
           className="mx-auto bg-white text-black shadow-xl"
           style={{
             width: '8.5in',
+            minHeight: '11in',
             padding: `${TOP_NAME_Y}pt 21pt ${BOTTOM_MARGIN}pt 18pt`,
-            fontFamily: "Cambria, Caladea, 'Times New Roman', serif",
+            fontFamily: RESUME_FONT_FAMILY,
             fontSize: '11pt',
             lineHeight: '12.9pt',
             color: '#000',

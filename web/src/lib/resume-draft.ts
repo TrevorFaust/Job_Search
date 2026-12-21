@@ -1,4 +1,5 @@
 import { splitResumeOutput, stripEmDashes } from './resume-structure';
+import { polishResumeCopy } from './resume-copy';
 import type { CandidateIdentity } from './user-profile';
 import {
   defaultResumeEducation,
@@ -26,7 +27,7 @@ const PROFILE_MAX_SENTENCES = 3;
 const PROFILE_MAX_CHARS = 480;
 
 export function clampProfileText(profile: string): string {
-  let text = stripEmDashes((profile ?? '').replace(/\s+/g, ' ').trim());
+  let text = polishResumeCopy((profile ?? '').replace(/\s+/g, ' ').trim());
   if (!text) return text;
 
   const sentences =
@@ -103,11 +104,11 @@ function asBullets(value: unknown): ResumeDraft['experience'][0]['roles'][0]['bu
   if (!Array.isArray(value)) return [];
   return value
     .map((item) => {
-      if (typeof item === 'string') return { text: stripEmDashes(item.trim()), cutFirst: false };
+      if (typeof item === 'string') return { text: polishResumeCopy(item.trim()), cutFirst: false };
       if (item && typeof item === 'object' && 'text' in item) {
         const row = item as { text?: unknown; cutFirst?: unknown };
         return {
-          text: stripEmDashes(String(row.text ?? '')),
+          text: polishResumeCopy(String(row.text ?? '')),
           cutFirst: Boolean(row.cutFirst),
         };
       }
@@ -263,7 +264,7 @@ function capSkillGroups(input: ResumeSkillGroup[], identity?: CandidateIdentity 
   }
   return skills.map((g) => ({
     heading: stripEmDashes(g.heading),
-    items: capSkillsItems(g.items.map((i) => stripEmDashes(i)).filter(Boolean)),
+    items: capSkillsItems(g.items.map((i) => polishResumeCopy(i)).filter(Boolean)),
   }));
 }
 

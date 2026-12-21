@@ -34,19 +34,43 @@ import { parseResumeOutput } from './resume-draft';
 import type { ResumeFormatMeta } from './resume-structure';
 import { parseResumeBlocks } from './resume-structure';
 
-const FONT_FILES = {
+const CAMBRIA_FILES = {
   regular: 'Cambria.ttf',
   bold: 'Cambria-Bold.ttf',
   italic: 'Cambria-Italic.ttf',
   boldItalic: 'Cambria-BoldItalic.ttf',
 } as const;
 
-function fontDir() {
-  const candidates = [
-    path.join(process.cwd(), 'fonts'),
-    path.join(process.cwd(), 'web', 'fonts'),
+const CALADEA_FILES = {
+  regular: 'Caladea-Regular.ttf',
+  bold: 'Caladea-Bold.ttf',
+  italic: 'Caladea-Italic.ttf',
+  boldItalic: 'Caladea-BoldItalic.ttf',
+} as const;
+
+type FontFiles = {
+  regular: string;
+  bold: string;
+  italic: string;
+  boldItalic: string;
+};
+
+function fontSearchDirs() {
+  const dirs = [
+    path.join(/* turbopackIgnore: true */ process.cwd(), 'fonts'),
+    path.join(/* turbopackIgnore: true */ process.cwd(), 'web', 'fonts'),
   ];
-  return candidates.find((dir) => fs.existsSync(path.join(dir, FONT_FILES.regular)));
+  const windir = process.env.WINDIR || process.env.SystemRoot;
+  if (windir) dirs.push(path.join(windir, 'Fonts'));
+  return dirs;
+}
+
+function packExists(dir: string, files: FontFiles) {
+  return (Object.values(files) as string[]).every((file) => fs.existsSync(path.join(dir, file)));
+}
+
+function findFontPack(files: FontFiles) {
+  return fontSearchDirs().find((dir) => packExists(dir, files)) ?? null;
 }
 
 type ResumeFontSet = {
@@ -56,12 +80,12 @@ type ResumeFontSet = {
   boldItalic: string;
 };
 
-function cambriaFontSet(): ResumeFontSet {
+function namedFontSet(prefix: string): ResumeFontSet {
   return {
-    regular: 'Cambria',
-    bold: 'Cambria-Bold',
-    italic: 'Cambria-Italic',
-    boldItalic: 'Cambria-BoldItalic',
+    regular: prefix,
+    bold: `${prefix}-Bold`,
+    italic: `${prefix}-Italic`,
+    boldItalic: `${prefix}-BoldItalic`,
   };
 }
 
@@ -74,16 +98,38 @@ function timesFontSet(): ResumeFontSet {
   };
 }
 
-/** Prefer local Cambria TTFs; fall back to PDFKit built-ins (needs serverExternalPackages). */
-function registerFonts(doc: PDFKit.PDFDocument): ResumeFontSet {
-  const dir = fontDir();
-  if (!dir) return timesFontSet();
-  const fonts = cambriaFontSet();
-  doc.registerFont(fonts.regular, path.join(dir, FONT_FILES.regular));
-  doc.registerFont(fonts.bold, path.join(dir, FONT_FILES.bold));
-  doc.registerFont(fonts.italic, path.join(dir, FONT_FILES.italic));
-  doc.registerFont(fonts.boldItalic, path.join(dir, FONT_FILES.boldItalic));
+function registerPack(doc: PDFKit.PDFDocument, dir: string, files: FontFiles, prefix: string): ResumeFontSet {
+  const fonts = namedFontSet(prefix);
+  doc.registerFont(fonts.regular, path.join(dir, files.regular));
+  doc.registerFont(fonts.bold, path.join(dir, files.bold));
+  doc.registerFont(fonts.italic, path.join(dir, files.italic));
+  doc.registerFont(fonts.boldItalic, path.join(dir, files.boldItalic));
   return fonts;
+}
+
+/** Prefer Cambria, then bundled Caladea (Cambria metrics), then PDFKit Times. */
+function registerFonts(doc: PDFKit.PDFDocument): ResumeFontSet {
+  const cambriaDir = findFontPack(CAMBRIA_FILES);
+  if (cambriaDir) return registerPack(doc, cambriaDir, CAMBRIA_FILES, 'Cambria');
+
+  const windowsDir = process.env.WINDIR || process.env.SystemRoot;
+  if (windowsDir) {
+    const fontsDir = path.join(windowsDir, 'Fonts');
+    const windowsCambria: FontFiles = {
+      regular: 'cambria.ttf',
+      bold: 'cambriab.ttf',
+      italic: 'cambriai.ttf',
+      boldItalic: 'cambriaz.ttf',
+    };
+    if (packExists(fontsDir, windowsCambria)) {
+      return registerPack(doc, fontsDir, windowsCambria, 'Cambria');
+    }
+  }
+
+  const caladeaDir = findFontPack(CALADEA_FILES);
+  if (caladeaDir) return registerPack(doc, caladeaDir, CALADEA_FILES, 'Caladea');
+
+  return timesFontSet();
 }
 
 export type ResumeLayoutResult = {
@@ -300,24 +346,34 @@ function layoutResume(doc: PDFKit.PDFDocument, draft: ResumeDraft): ResumeLayout
   const limit = PAGE_HEIGHT - BOTTOM_MARGIN;
   const overflowPt = Math.max(0, y - limit);
   const slackPt = Math.max(0, limit - y);
+  const pageCount = doc.bufferedPageRange().count;
   return {
-    pageCount: overflowPt > 0 ? 2 : 1,
+    pageCount,
     finalY: y,
     overflowPt,
     slackPt,
-    fits: overflowPt <= 1,
+    // The downloaded PDF is the source of truth. A hair into the bottom margin is still one page.
+    fits: pageCount <= 1,
   };
 }
 
+function defaultFontPath() {
+  const cambriaDir = findFontPack(CAMBRIA_FILES);
+  if (cambriaDir) return path.join(cambriaDir, CAMBRIA_FILES.regular);
+  const caladeaDir = findFontPack(CALADEA_FILES);
+  if (caladeaDir) return path.join(caladeaDir, CALADEA_FILES.regular);
+  return null;
+}
+
 function makeDoc() {
-  const dir = fontDir();
+  const font = defaultFontPath();
   return new PDFDocument({
     size: 'LETTER',
     margins: { top: 0, bottom: 0, left: 0, right: 0 },
     autoFirstPage: true,
     bufferPages: true,
-    // Skip bundled Helvetica.afm lookup when Cambria is available (Turbopack breaks AFM paths).
-    ...(dir ? { font: path.join(dir, FONT_FILES.regular) } : {}),
+    // Skip bundled Helvetica.afm lookup when a TTF pack is available (Turbopack breaks AFM paths).
+    ...(font ? { font } : {}),
   });
 }
 
