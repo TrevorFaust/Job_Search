@@ -6,7 +6,11 @@ import {
 } from './resume-draft';
 import { fitResumeToPage } from './resume-fit';
 import { measureResumeDraft, capSkillGroupsToLines, wrapBulletText } from './resume-pdf';
-import { draftHasStuffedBullets, resumeBulletLooksStuffed } from './resume-copy';
+import {
+  countStuffedBullets,
+  draftNeedsCopyTighten,
+  resumeProfileLooksStuffed,
+} from './resume-copy';
 import {
   addressCandidateDirectly,
   extractResumeStructure,
@@ -228,12 +232,19 @@ const RESUME_LANGUAGE_RULE = `RESUME LANGUAGE (hard, non-negotiable):
 - If a model name matters, write Claude or Anthropic Claude. Never write Claude Sonnet, claude-sonnet-4-6, or any snapshot/version id.`;
 
 const RESUME_BULLET_RULE = `BULLET WRITING (hard, non-negotiable):
-- One idea per bullet. A hiring manager should get the point in one skim.
+- One action and one object per bullet. Direct and concise. A hiring manager should get the point in one skim.
 - Most bullets fit on one line. Two wrapped lines is the maximum. Never write a 3-line bullet.
-- Do not turn a bullet into a stack list. Name at most two tools that explain THIS accomplishment. Put the rest of the real stack in Relevant Skills.
+- No lists. At most two related things, joined with "and" (Excel and VBA). Never write a three-item series such as "A, B, and C". Never put two lists in one bullet.
+- No colons, no semicolons, and no stacked clauses that add a second accomplishment.
+- The master resume packs several facts into one long sentence. Rewrite that shape. Do not transcribe it.
+- If a second fact still matters, make it a second bullet. Extra tools and sources go in Relevant Skills so ATS can still find them.
+- Name at most two tools that explain THIS accomplishment.
 - If a project has a product, a data store, and an ingest path, those are separate bullets.
-- Tools, sources, and schedule still belong on the resume. Split them across bullets instead of chaining them with commas in one sentence.
-- Cut filler tails: ensuring, demonstrating, applying X practices, production-grade, data-driven, validation and reliability patterns, maintainable architecture.
+- Bad: "Designed automated ingest pipelines pulling from nflverse, Sleeper, and ESPN to keep rosters, scores, and player data current."
+- Good: "Built automated ingest so NFL roster and score data stayed current."
+- Bad: "Built Power BI dashboards tracking sales performance, partner activity, and product mix."
+- Good: "Built Power BI dashboards for sales and partner activity."
+- Cut filler tails: ensuring, demonstrating, contributing to, applying X practices, production-grade, data-driven, actionable insights, validation and reliability patterns, maintainable architecture.
 - Use a job-posting phrase only when it names work that actually happened. Do not jam posting keywords into a bullet to pass an ATS scan.
 - Lead with the result when a real metric exists, then the action.`;
 
@@ -317,14 +328,14 @@ ${RESUME_BULLET_RULE}
 The one-pager must be DENSE. A short resume is a failed draft. Fill leftover space with more short bullets, not longer ones. More than about an inch of empty space under the skills is a failure.
 
 Default packed page:
-- profile: 2-3 sentences wrapping to 4-5 lines. Not 5+ sentences. Implied first person (no "I"). Last sentence can hook the employer. Do not dump the stack or a list of posting keywords into the profile.
+- profile: 2-3 sentences wrapping to 4-5 lines. Not 5+ sentences. Implied first person (no "I"). Last sentence can hook the employer in plain language. Do not dump the stack, a list of posting keywords, or the employer's department names into the profile. No "data-driven", "actionable insights", or "passionate about".
 - Primary current role: 5-6 short bullets. Mark the weakest cutFirst: true.
 - Additional roles/jobs from the skeleton: include by default unless the posting is a poor match and the role is marked optional.
 - Extra employers: ONLY if they already exist on the master resume or profile and clearly help this job.
 - projects: 1-2 typical; the primary project gets 4-5 short bullets. A second project gets 2-3 when it maps to the JD.
 - Prefer extra bullets that prove depth for THIS job: one method, stakeholder, scale, or tool-in-context per bullet. Do not invent metrics.
 - Project titles are italic AND underlined. Put any URL on the SAME line as the title. Do NOT emit a subtitle field. Do NOT put stack on its own line. If the JD cares about the stack, one short bullet may name the two tools that matter most; the rest go in Skills.
-- skills: exactly TWO groups. Each group's items (joined with " | ") must wrap to AT MOST 2 lines. About 6-9 concise tools per group is typical; never a keyword dump.
+- skills: exactly TWO groups. Each group's items (joined with " | ") must wrap to AT MOST 2 lines. About 6-9 concise tools per group is typical; never a keyword dump. Put leftover tools and data sources here when they matter for the job.
 - Do NOT stuff job-description keywords into Relevant Skills, the profile, or the bullets. Skills are an inventory of tools the candidate actually uses, ordered with the most relevant first.
 - If the page has room, add another short bullet to the primary role or projects. Never grow skills past 2 lines to fill space.
 - Each bullet: NO leading dash. Lead with the quantified result when one exists, then the action. Vary verbs. Never invent employers, titles, dates, degrees, or metrics.
@@ -632,7 +643,7 @@ export async function generateTailoredResume(
     '',
     revising
       ? 'Revise the current draft per the notes. Return the full updated resume JSON only.'
-      : 'Write a FULL one-page resume JSON now. Use only employers, titles, and projects from the candidate profile / master resume. Pack the page with short experience and project bullets, not long lists or a bloated skills list. One idea per bullet. Skills: two groups, each at most 2 wrapped lines, relevant tools first. No subtitle line. No em dashes. JSON only.',
+      : 'Write a FULL one-page resume JSON now. Use only employers, titles, and projects from the candidate profile / master resume. Rewrite master-resume sentences into direct one-idea bullets. Do not keep comma lists. Pack the page with short experience and project bullets, not long lists or a bloated skills list. Skills: two groups, each at most 2 wrapped lines, relevant tools first. No subtitle line. No em dashes. JSON only.',
   ].join('\n');
 
   const text = await claudeText(revising ? reviseSystemPrompt() : generateSystemPrompt(), user, 12000);
@@ -696,7 +707,7 @@ const ATS_AUDIT_SYSTEM = `You are a strict ATS + recruiter screen auditor AND a 
 Score like a modern ATS plus a 30-second human skim. Weight evidence and context more than keyword stuffing:
 - ~55% evidence strength (bullets show ownership, tools in context, outcomes mapped to JD needs)
 - ~25% requirement coverage (skills/tools/domain present where truthful)
-- ~20% parse/scan clarity (titles, skills section, JD language mirrored when honest)
+- ~20% parse/scan clarity (titles, skills section, truthful tool names; bullets stay in the candidate's own work)
 
 CEILING vs SCORE (critical):
 - ceiling = the honest maximum for THIS candidate with known facts (soft blockers already baked in).
@@ -713,7 +724,7 @@ Rules:
 - PUSH TO THE HONEST CEILING IN ONE PASS. In patched_draft, implement every safe improvement (reorder bullets, sharpen outcomes, name a buried tool in Skills or in the one bullet where it was used). Prefer experience and project bullets for new evidence.
 - PROFILE HARD LIMIT: 2-3 sentences, at most 4-5 wrapped lines (~480 characters). Never expand the profile to absorb ATS keywords. If the current profile is already long, shorten it while patching.
 - Never put implementation internals on the resume: no similarity cutoffs, token/ratio scores, cron expressions, table names, or model version IDs such as Claude Sonnet. Write Claude if the tool matters.
-- Keep bullets short. Do not lengthen a bullet to stuff posting keywords. If a tool is missing, add it to Skills or to the one bullet where the candidate actually used it.
+- Keep bullets short and direct. Do not lengthen a bullet or add a comma list to stuff posting keywords. If a tool is missing, add it to Skills or to the one bullet where the candidate actually used it.
 ${RESUME_BULLET_RULE}
 - path_to_target: only what would be needed to break ABOVE the ceiling (usually new real experience the candidate does not have yet) — not edits you could still make to reach the ceiling.
 - When safe patches exist, return patched_draft: the FULL updated resume sections (profile, experience, projects, skills) with targeted edits applied. Do not rewrite from scratch. If no safe patches, set patched_draft to null and set score = ceiling for the current draft.
@@ -747,7 +758,7 @@ Rules:
 - PUSH TO THE HONEST CEILING IN THIS ONE PASS.
 - PROFILE HARD LIMIT: 2-3 sentences, at most 4-5 wrapped lines. Do not grow the profile; put new evidence in experience/project bullets.
 - Never put implementation internals on the resume: no similarity cutoffs, token/ratio scores, cron expressions, table names, or model version IDs such as Claude Sonnet. Write Claude if the tool matters.
-- Keep bullets short. Do not lengthen a bullet to stuff posting keywords.
+- Keep bullets short and direct. Do not lengthen a bullet or add a comma list to stuff posting keywords.
 ${RESUME_BULLET_RULE}
 - path_to_target: only what would break ABOVE the new ceiling (new experience they still lack) — not remaining edits to reach the ceiling.
 - Return the full updated draft sections plus a fresh ATS audit of the UPDATED draft.
@@ -1271,7 +1282,7 @@ function bulletWrapsPastTwoLines(text: string): boolean {
 }
 
 function draftNeedsBulletTighten(draft: ResumeDraft): boolean {
-  if (draftHasStuffedBullets(draft)) return true;
+  if (draftNeedsCopyTighten(draft)) return true;
   for (const job of draft.experience) {
     for (const role of job.roles) {
       if (role.bullets.some((bullet) => bulletWrapsPastTwoLines(bullet.text))) return true;
@@ -1280,6 +1291,10 @@ function draftNeedsBulletTighten(draft: ResumeDraft): boolean {
   return draft.projects.some((project) =>
     project.bullets.some((bullet) => bulletWrapsPastTwoLines(bullet.text))
   );
+}
+
+function stuffedCopyScore(draft: ResumeDraft): number {
+  return countStuffedBullets(draft) + (resumeProfileLooksStuffed(draft.profile) ? 1 : 0);
 }
 
 const TIGHTEN_BULLETS_SYSTEM = `You rewrite resume bullets so a hiring manager can skim them. Output JSON only.
@@ -1292,10 +1307,11 @@ ${RESUME_BULLET_RULE}
 
 Rules:
 - Keep the same employers, titles, dates, projects, and facts. Do not invent metrics, tools, or jobs.
-- Rewrite stuffed or 3-line bullets into short one-idea lines. Split a run-on list into separate bullets when the extra facts still matter.
+- Rewrite stuffed, listed, or 3-line bullets into short one-idea lines. Split a run-on list into separate bullets when the extra facts still matter.
+- A finished bullet has fewer than two commas. No colon. No three-item series.
 - Keep real metrics that are already in the draft or master resume.
 - Put leftover real tools in Skills instead of chaining them in a bullet.
-- Profile stays 2-3 sentences. Do not dump the stack into the profile.
+- Profile stays 2-3 sentences. Do not dump the stack, posting keywords, or department names into the profile.
 - Skills stay two groups of real tools. Drop fluff labels that are not tools.
 - Return the full draft JSON: profile, experience, projects, skills. No header, no education, no markdown fences.`;
 
@@ -1304,57 +1320,71 @@ async function tightenResumeBullets(
   resumeText: string,
   job: { title: string; company: string | null; description: string }
 ): Promise<ResumeDraft> {
-  if (!draftNeedsBulletTighten(draft) && !resumeBulletLooksStuffed(draft.profile)) {
+  if (!draftNeedsBulletTighten(draft)) {
     return draft;
   }
 
-  const user = [
-    'Rewrite this tailored resume so every bullet is one idea and at most two wrapped lines.',
-    'Split long lists. Cut ATS filler. Keep the facts.',
-    `Job title: ${job.title}`,
-    `Company: ${job.company ?? 'Unknown'}`,
-    '',
-    'Job description:',
-    job.description.slice(0, 6000),
-    '',
-    'Master resume (source of truth; do not invent beyond this):',
-    resumeText.slice(0, 8000),
-    '',
-    'Current draft JSON:',
-    JSON.stringify({
-      profile: draft.profile,
-      experience: draft.experience,
-      projects: draft.projects,
-      skills: draft.skills,
-    }),
-    '',
-    'Return the full rewritten draft JSON only.',
-  ].join('\n');
+  let best = draft;
+  let bestScore = stuffedCopyScore(draft);
 
-  try {
-    const text = await claudeText(TIGHTEN_BULLETS_SYSTEM, user, 8000);
-    const parsed = parseJsonResponse<{
-      profile?: string;
-      experience?: ResumeDraft['experience'];
-      projects?: ResumeDraft['projects'];
-      skills?: ResumeDraft['skills'];
-    }>(text);
-    return capSkillGroupsToLines(
-      applyLockedStructure(
-        {
-          header: draft.header,
-          education: draft.education,
-          profile: parsed.profile ?? draft.profile,
-          experience: parsed.experience ?? draft.experience,
-          projects: parsed.projects ?? draft.projects,
-          skills: parsed.skills ?? draft.skills,
-        },
-        currentIdentity()
-      )
-    );
-  } catch {
-    return draft;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const user = [
+      'Rewrite this tailored resume so every bullet is one direct idea and at most two wrapped lines.',
+      'No comma lists. No colons. Split a packed sentence into separate bullets when both facts still matter. Put leftover tools in Skills.',
+      'Cut ATS filler. Keep the facts.',
+      `Job title: ${job.title}`,
+      `Company: ${job.company ?? 'Unknown'}`,
+      '',
+      'Job description:',
+      job.description.slice(0, 6000),
+      '',
+      'Master resume (source of truth; do not invent beyond this):',
+      resumeText.slice(0, 8000),
+      '',
+      'Current draft JSON:',
+      JSON.stringify({
+        profile: best.profile,
+        experience: best.experience,
+        projects: best.projects,
+        skills: best.skills,
+      }),
+      '',
+      'Return the full rewritten draft JSON only.',
+    ].join('\n');
+
+    try {
+      const text = await claudeText(TIGHTEN_BULLETS_SYSTEM, user, 8000);
+      const parsed = parseJsonResponse<{
+        profile?: string;
+        experience?: ResumeDraft['experience'];
+        projects?: ResumeDraft['projects'];
+        skills?: ResumeDraft['skills'];
+      }>(text);
+      const next = capSkillGroupsToLines(
+        applyLockedStructure(
+          {
+            header: draft.header,
+            education: draft.education,
+            profile: parsed.profile ?? best.profile,
+            experience: parsed.experience ?? best.experience,
+            projects: parsed.projects ?? best.projects,
+            skills: parsed.skills ?? best.skills,
+          },
+          currentIdentity()
+        )
+      );
+      const nextScore = stuffedCopyScore(next);
+      if (nextScore < bestScore || (nextScore === bestScore && !draftNeedsBulletTighten(next))) {
+        best = next;
+        bestScore = nextScore;
+      }
+      if (!draftNeedsBulletTighten(next)) return next;
+    } catch {
+      break;
+    }
   }
+
+  return best;
 }
 
 export function resumeNeedsPageFill(draft: ResumeDraft, pageLength: 'one' | 'two'): boolean {

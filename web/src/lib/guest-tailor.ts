@@ -155,7 +155,7 @@ export async function guestTailorResume(input: {
     source: 'user' as const,
   };
 
-  const resumeSystem = `You tailor a resume to one job. Use only facts from the pasted resume. Do not invent employers, titles, dates, degrees, tools, or metrics. Write for a hiring manager. Never copy similarity cutoffs, token or ratio scores, cron expressions, table names, or model version IDs such as Claude Sonnet. One idea per bullet. Most bullets fit on one line; two wrapped lines is the max. Do not comma-chain a stack or jam job-posting keywords into a bullet. Name at most two tools in a bullet and put the rest in Skills. Output one JSON object and nothing else.
+  const resumeSystem = `You tailor a resume to one job. Use only facts from the pasted resume. Do not invent employers, titles, dates, degrees, tools, or metrics. Write for a hiring manager. Never copy similarity cutoffs, token or ratio scores, cron expressions, table names, or model version IDs such as Claude Sonnet. One action and one object per bullet. Direct and concise. Most bullets fit on one line; two wrapped lines is the max. No comma lists, no three-item series, no colons. Name at most two tools in a bullet and put the rest in Skills. Do not jam job-posting keywords into a bullet. Rewrite packed source sentences instead of transcribing them. Output one JSON object and nothing else.
 
 Shape:
 {"header":{"name":"","location":"","contact":""},"profile":"2-3 sentences","experience":[{"company":"","locationDates":", City · Dates","roles":[{"title":"","bullets":[{"text":""}]}]}],"projects":[{"title":"","bullets":[{"text":""}]}],"skills":[{"heading":"","items":[""]}]}`;

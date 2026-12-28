@@ -17,10 +17,10 @@ export const DRAFTDNA_PROJECT = {
   includeByDefault: true,
   bullets: [
     {
-      text: 'Built DraftDNA (draftdna.com), a live fantasy site for 2026 rankings, mocks, leagues, and contests.',
+      text: 'Built DraftDNA (draftdna.com), a live fantasy site for rankings and mock drafts.',
     },
     {
-      text: 'Stored player, depth-chart, and draft data in PostgreSQL on Supabase.',
+      text: 'Stored player stats and draft data in PostgreSQL on Supabase.',
     },
     {
       text: 'Weighted community ranks so a vendor baseline counts as 100 votes and each signed-in board counts as 1.',
@@ -44,7 +44,7 @@ export const SCOUTDNA_PROJECT = {
   includeByDefault: false,
   bullets: [
     {
-      text: 'Built a daily NFL digest that collects Reddit, ESPN, YouTube, and podcast notes into Postgres.',
+      text: 'Built a daily NFL digest that collects beat notes into Postgres.',
     },
     {
       text: 'Composes a weekly 32-team recap with Claude after a Tuesday usage sync.',
@@ -79,7 +79,7 @@ export const APARTMENT_HUNT_PROJECT = {
       text: 'Scheduled the scrape on GitHub Actions with headed Chrome under Xvfb so Apartments.com bot checks do not fail the run.',
     },
     {
-      text: 'Added a Next.js 16 board to browse, filter, favorite, and hide listings using Server Actions against the same Postgres tables.',
+      text: 'Added a Next.js board to browse and filter listings from the same Postgres tables.',
     },
   ],
 };
@@ -102,7 +102,7 @@ export const FANTASY_BLOG_PROJECT = {
   includeByDefault: false,
   bullets: [
     {
-      text: 'Moved a Wix fantasy-league blog to Next.js, with season pages for 23 recaps from 2023-2025.',
+      text: 'Moved a Wix fantasy-league blog to Next.js with season pages for 23 recaps.',
     },
     {
       text: 'Built a Playwright crawler that remaps old Wix URLs onto clean year and slug routes.',
@@ -133,7 +133,7 @@ export const PERSONAL_WEBSITE_PROJECT = {
       text: 'Shipped a public one-page portfolio at trevorfaust.github.io as a static Astro 7 TypeScript site on GitHub Pages.',
     },
     {
-      text: 'Kept project copy, tags, and contact URLs in a typed src/data/site.ts module so updates are data changes rather than layout rewrites.',
+      text: 'Kept project copy and contact URLs in one typed data module so updates stay separate from layout.',
     },
     {
       text: 'Publishes the site on every push to main with GitHub Actions.',
