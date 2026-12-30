@@ -46,13 +46,13 @@ export type AtsRebuttal = {
 export type AtsFindingRebuttal = AtsRebuttal;
 
 export type AtsAudit = {
-  /** Current screenability after any auto-patches (0–100). Evidence/context weighted over raw keywords. */
+  /** Screen chance after any auto-patches (0–100). Interview odds, not wish-list coverage. */
   score: number;
   score_before_patches?: number;
   /** Honest ceiling without inventing experience (0–100). */
   ceiling: number;
   ceiling_reasons: string[];
-  /** What it would take to reach ~90–95%, or the best honest path if that band is unreachable. */
+  /** What it would take to break into the standout band, or the best honest path if that band is unreachable. */
   path_to_target: string;
   evidence_notes: string;
   findings: AtsFinding[];

@@ -73,9 +73,15 @@ function squeezeWrappingBullets(draft: ResumeDraft): boolean {
   return changed;
 }
 
-function dropOneBullet(draft: ResumeDraft): boolean {
-  const channel = draft.experience[0]?.roles[0];
+function experienceBulletCount(draft: ResumeDraft): number {
+  let n = 0;
+  for (const job of draft.experience) {
+    for (const role of job.roles) n += role.bullets.filter((b) => b.text.trim()).length;
+  }
+  return n;
+}
 
+function dropOneBullet(draft: ResumeDraft): boolean {
   const cutFrom = (bullets: { text: string; cutFirst?: boolean }[], keep: number) => {
     const cutIdx = [...bullets].map((b, i) => ({ b, i })).reverse().find((row) => row.b.cutFirst);
     if (cutIdx && bullets.length > keep) {
@@ -85,50 +91,51 @@ function dropOneBullet(draft: ResumeDraft): boolean {
     return false;
   };
 
-  if (channel && cutFrom(channel.bullets, 2)) return true;
-  for (const role of draft.experience[0]?.roles.slice(1) ?? []) {
-    if (cutFrom(role.bullets, 1)) return true;
-  }
   for (const project of [...draft.projects].reverse()) {
     if (cutFrom(project.bullets, 1)) return true;
   }
 
-  if (channel && channel.bullets.length >= 4) {
-    channel.bullets.pop();
-    return true;
-  }
-
-  const extraRole = draft.experience[0]?.roles.slice(1).find((r) => r.bullets.length >= 3);
-  if (extraRole) {
-    extraRole.bullets.pop();
-    return true;
-  }
-
-  const lastProject = [...draft.projects].reverse().find((p) => p.bullets.length > 1);
+  const lastProject = [...draft.projects].reverse().find((project) => {
+    const keep = project === draft.projects[0] ? 2 : 1;
+    return project.bullets.length > keep;
+  });
   if (lastProject) {
     lastProject.bullets.pop();
     return true;
   }
 
-  if (channel && channel.bullets.length > 2) {
-    channel.bullets.pop();
-    return true;
-  }
-
-  const roles = draft.experience[0]?.roles ?? [];
-  const processIdx = roles.findIndex((r) => /process engineer/i.test(r.title));
-  if (processIdx > 0) {
-    if (roles[processIdx].bullets.length > 0) {
-      roles[processIdx].bullets.pop();
-      return true;
-    }
-    roles.splice(processIdx, 1);
-    return true;
-  }
-
-  if (draft.projects.length > 1 && draft.projects[draft.projects.length - 1].bullets.length === 0) {
+  if (draft.projects.length > 1) {
     draft.projects.pop();
     return true;
+  }
+
+  if (draft.projects[0] && draft.projects[0].bullets.length > 1) {
+    draft.projects[0].bullets.pop();
+    return true;
+  }
+
+  const expCount = experienceBulletCount(draft);
+  if (expCount > 6) {
+    for (const role of [...(draft.experience[0]?.roles ?? [])].reverse()) {
+      if (cutFrom(role.bullets, 1)) return true;
+    }
+    const extraRole = [...(draft.experience[0]?.roles ?? [])]
+      .reverse()
+      .find((role) => role.bullets.length > 1);
+    if (extraRole) {
+      extraRole.bullets.pop();
+      return true;
+    }
+  }
+
+  if (expCount > 5) {
+    const role = [...(draft.experience[0]?.roles ?? [])]
+      .reverse()
+      .find((item) => item.bullets.length > 1);
+    if (role) {
+      role.bullets.pop();
+      return true;
+    }
   }
 
   return false;

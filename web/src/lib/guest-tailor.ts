@@ -3,6 +3,7 @@
 import { completeLlmText, defaultModelFor, type LlmProvider } from './llm-runtime';
 import { getJobById } from './resume-queries';
 import { polishResumeCopy } from './resume-copy';
+import { resumeEmphasisRules } from './resume-emphasis';
 import type { ResumeDraft, ResumeJob, ResumeProject, ResumeSkillGroup } from './resume-template';
 
 export type GuestTailorResult = {
@@ -155,7 +156,7 @@ export async function guestTailorResume(input: {
     source: 'user' as const,
   };
 
-  const resumeSystem = `You tailor a resume to one job. Use only facts from the pasted resume. Do not invent employers, titles, dates, degrees, tools, or metrics. Write for a hiring manager. Never copy similarity cutoffs, token or ratio scores, cron expressions, table names, or model version IDs such as Claude Sonnet. One action and one object per bullet. Direct and concise. Most bullets fit on one line; two wrapped lines is the max. No comma lists, no three-item series, no colons. Name at most two tools in a bullet and put the rest in Skills. Do not jam job-posting keywords into a bullet. Rewrite packed source sentences instead of transcribing them. Output one JSON object and nothing else.
+  const resumeSystem = `You tailor a resume to one job. Use only facts from the pasted resume. Do not invent employers, titles, dates, degrees, tools, or metrics. Write for a hiring manager. Never copy similarity cutoffs, token or ratio scores, cron expressions, table names, or model version IDs such as Claude Sonnet. One action and one object per bullet. Direct and concise. Most bullets fit on one line; two wrapped lines is the max. No comma lists, no three-item series, no colons. Name at most two tools in a bullet and put the rest in Skills. Do not jam job-posting keywords into a bullet. Rewrite packed source sentences instead of transcribing them. Keep Professional Experience at 6 or more bullets. For CRM or sales titles, lead with work history and keep projects short. For analytics or engineering titles, lead with projects and still keep work history notable. Output one JSON object and nothing else.
 
 Shape:
 {"header":{"name":"","location":"","contact":""},"profile":"2-3 sentences","experience":[{"company":"","locationDates":", City · Dates","roles":[{"title":"","bullets":[{"text":""}]}]}],"projects":[{"title":"","bullets":[{"text":""}]}],"skills":[{"heading":"","items":[""]}]}`;
@@ -166,6 +167,8 @@ Shape:
     '',
     'Job description:',
     description.slice(0, 10000),
+    '',
+    resumeEmphasisRules({ title: job.title, description }),
     '',
     'Resume to tailor:',
     resumeText.slice(0, 12000),

@@ -14,6 +14,7 @@ import {
   isAtsAudit,
   rebuttalStateKey,
 } from '@/lib/ats-audit';
+import { atsChanceBand, atsChanceBandClass } from '@/lib/ats-score';
 import type { TailorAnswer, TailorQuestion } from '@/lib/llm';
 import type { CandidateFact } from '@/lib/candidate-facts';
 import { matchCandidateFact, withFactDrafts } from '@/lib/candidate-facts';
@@ -1134,18 +1135,23 @@ export function TailorWizard({
             <div>
               <h2 className="text-lg font-semibold text-ink">ATS screen audit</h2>
               <p className="mt-1 text-sm text-ink-faint">
-              Evidence-weighted review. Soft blockers set the honest ceiling — after patches, your
-              score should match that ceiling. Path notes are only about breaking above it.
+              Screen chance with this resume: how likely you are to get a first look. Soft gaps stay
+              in the notes. A fair-chance score is still worth applying.
             </p>
             </div>
             <div className="text-right">
               <p className="text-xs uppercase tracking-wide text-ink-faint">
                 {atsAudit.score_before_apply != null || atsAudit.follow_ups_closed
-                  ? 'Score after updates'
-                  : 'ATS score'}
+                  ? 'Chance after updates'
+                  : 'Screen chance'}
               </p>
-              <p className="font-[family-name:var(--font-display)] text-3xl font-bold text-brand">
+              <p
+                className={`font-[family-name:var(--font-display)] text-3xl font-bold ${atsChanceBandClass(atsAudit.score)}`}
+              >
                 {atsAudit.score}%
+              </p>
+              <p className={`text-sm font-medium ${atsChanceBandClass(atsAudit.score)}`}>
+                {atsChanceBand(atsAudit.score).label}
               </p>
               <p className="text-xs text-ink-faint">
                 ceiling {atsAudit.ceiling}%

@@ -64,6 +64,15 @@ const PACKS: BulletPack[] = [
     ],
   },
   {
+    match: /product data analyst/i,
+    bullets: [
+      'Structured 500+ product datasets across internal systems.',
+      'Raised product page traffic about 80% with cleaner product data.',
+      'Built reports for product lifecycle and portfolio reviews.',
+      'Raised team productivity about 15% by restructuring reporting workflows.',
+    ],
+  },
+  {
     match: /process engineer/i,
     bullets: [
       'Cut about $2M in cost and 700 labor hours by redesigning a production process.',

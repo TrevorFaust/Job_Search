@@ -3,6 +3,7 @@ import {
   normalizeFitScore,
   type FitLevel,
 } from './fit-level';
+import { overqualifiedBoardFitFloor } from './ats-score';
 
 const TITLE_STOP = new Set([
   'a', 'an', 'the', 'and', 'or', 'of', 'to', 'for', 'in', 'on', 'at', 'with',
@@ -260,6 +261,7 @@ function yearsScoreCap(required: number | null, have: number): number | null {
  * 3. Seniority gap (VP/Director vs IC) — hard-capped
  * 4. Years-required vs estimated years on resume — hard-capped
  * 5. Executive-leadership language when you don't have org-leadership signals
+ * 6. Low-barrier jobs you can clearly do stay hireable even with weak keyword overlap
  */
 export function estimateBoardFit(
   job: { title: string; description?: string | null },
@@ -370,7 +372,8 @@ export function estimateBoardFit(
     score += 0.7;
   }
 
-  if (matchStrength < 0.3 && distinctiveTitle < 0.25) {
+  const lowBarrierOverqualified = overqualifiedBoardFitFloor(job.title, description, resume) != null;
+  if (!lowBarrierOverqualified && matchStrength < 0.3 && distinctiveTitle < 0.25) {
     score = Math.min(score, 3.0);
   }
 
@@ -393,6 +396,12 @@ export function estimateBoardFit(
   // Director is likely out of range unless already operating at that level.
   if (roleKind === 'director' && resumeLevel < 3) {
     score = Math.min(score, 3.5);
+  }
+
+  // Overqualified for janitor / cashier / warehouse still means you can get hired.
+  const overqualifiedFloor = overqualifiedBoardFitFloor(job.title, description, resume);
+  if (overqualifiedFloor != null) {
+    score = Math.min(8.4, Math.max(score, overqualifiedFloor));
   }
 
   const fit_score = normalizeFitScore(score) ?? 0;

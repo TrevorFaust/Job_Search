@@ -25,6 +25,7 @@ import { completeLlmText } from './llm-runtime';
 import { normalizeFitScore } from './fit-level';
 import type { FitLevel } from './fit-level';
 import type { AtsAudit, AtsFinding, AtsSoftBlocker } from './ats-audit';
+import { calibrateAtsAudit } from './ats-score';
 
 export type GapItem = {
   skill: string;
@@ -215,7 +216,7 @@ Other rules:
 - NEVER invent experience for the candidate.
 - Note honest reframing angles even for stretch roles.
 - Set fit_level: strong | moderate | stretch | long_shot.
-- Set fit_score: a number from 0.0 to 10.0 (one decimal place, any tenth is allowed) for how likely the candidate is to get this job with a well-tailored resume. Rough guide: 0.0 = absurd long shot (e.g. CEO of an unrelated company); ~3–4 = long_shot; ~5–6 = stretch; ~7–8 = moderate; ~9–10 = strong / possibly overqualified — if they apply they should get it. Align score with fit_level but use the decimal to differentiate within a band.
+- Set fit_score: a number from 0.0 to 10.0 (one decimal place, any tenth is allowed) for how likely the candidate is to get this job with a well-tailored resume. Rough guide: 0.0 = absurd long shot (e.g. CEO of an unrelated company); ~3–4 = long_shot; ~5–6 = stretch; ~7–8 = moderate / fair chance; ~8–9 = strong; ~9–10 = standout or overqualified for a low-barrier job they can clearly do. A missing preferred tool is not a stretch by itself. Align score with fit_level but use the decimal to differentiate within a band. If the job is janitor, cashier, warehouse, or similar and the resume shows professional work or a degree, score about 8.0–8.8: they can get hired, with overqualification as the leftover risk.
 - If prior_answers are provided, do NOT re-ask similar questions even if the wording would be different.
 - Respond with a single JSON object only — no markdown fences.`;
 
@@ -702,12 +703,41 @@ export async function generateTailoredResume(
   return serializeResumeOutput(output);
 }
 
-const ATS_AUDIT_SYSTEM = `You are a strict ATS + recruiter screen auditor AND a careful resume editor.
+const ATS_SCORE_RULES = `Score meaning (critical):
+This number is screen chance: how likely you are to get a first look or interview with this honest resume. It is not percent of the wish list covered. A real posting is a wish list. No job is a perfect 100.
+
+Bands:
+- 90-96: standout. Core work is clearly evidenced. Rare.
+- 80-89: solid chance. Apply. A missing preferred tool or an adjacent title is fine here.
+- 70-79: fair chance. Worth applying if the role is a target. Gaps are visible, not fatal.
+- 55-69: stretch. Possible with a strong story, weaker odds.
+- 35-54: long shot.
+- below 35: unlikely. Hard gates only: required clearance or license you lack, principal/staff/director scope you have not held, 8+ years of a specialty you do not have, or a different profession.
+
+Calibration:
+- If you can do the core work with evidence already on the resume, start in the 80s. Then subtract for real required gaps.
+- Preferred, nice-to-have, bonus, and familiarity items: at most 1-3 points each, and stop subtracting after a couple of them.
+- Adjacent tools count. PostgreSQL vs SQL Server, Power BI vs Tableau, Vercel/Supabase vs cloud, GitHub Actions vs Airflow: small dings, not 10-point caps.
+- A related quantitative degree is enough when the posting says related field or equivalent experience.
+- Shipped personal projects count as evidence. Do not zero them out for not being a W-2 title.
+- 1-2 years short of a years line is a small ding. Do not cap an otherwise aligned resume in the 60s for that.
+- A sales or process title on a data-heavy resume can cost a few points. It does not cap a matching analyst or BI role in the low 70s.
+- After patches, a typical in-band analyst, BI, or junior/mid data role with honest evidence should land about 80-88, not 68-74.
+- 100 is almost never correct. 92-96 is a standout honest match.
+- Do not score like a keyword counter. Transferable work, reliability, and a readable resume still matter.
+
+Overqualified / low-barrier jobs:
+- If the job is janitor, custodian, cashier, warehouse, food service, or another low-barrier role, and the resume shows professional work history or a degree, score 78-88. You can get hired. Missing trade keywords is not a miss.
+- Put overqualification / flight risk in ceiling_reasons. Do not score keyword overlap as 20.`;
+
+const ATS_AUDIT_SYSTEM = `You are an ATS + recruiter screen auditor AND a careful resume editor.
 
 Score like a modern ATS plus a 30-second human skim. Weight evidence and context more than keyword stuffing:
 - ~55% evidence strength (bullets show ownership, tools in context, outcomes mapped to JD needs)
 - ~25% requirement coverage (skills/tools/domain present where truthful)
 - ~20% parse/scan clarity (titles, skills section, truthful tool names; bullets stay in the candidate's own work)
+
+${ATS_SCORE_RULES}
 
 CEILING vs SCORE (critical):
 - ceiling = the honest maximum for THIS candidate with known facts (soft blockers already baked in).
@@ -717,7 +747,7 @@ CEILING vs SCORE (critical):
 
 Rules:
 - NEVER invent employers, tools, degrees, certifications, or years of experience.
-- Soft blockers (years of experience, degrees, exact titles the candidate lacks) CAP the ceiling but do NOT invent claims.
+- Soft blockers (years of experience, degrees, exact titles the candidate lacks) can trim the ceiling. They do not invent claims, and they rarely drop an otherwise aligned resume below 75.
 - honest_approach: a concrete way to explain experience already on the resume so this gap reads honestly. Name the role or project to lean on and the phrasing to use. Do not propose a new employer, tool, degree, or year count.
 - second_brain_notes, when present, are known facts from the candidate's notes and project chats. Use them with the master resume and Q&A. If they name a real project or tool, the honest_approach must name it. If they do not mention the requirement, the gap stands. A chat that only asks to build something is not experience. Scraped job listings and award-sponsor names are not his experience. Do not ask a question the notes already answer.
 - Rephrase EXISTING facts to surface stronger evidence. Only from the tailored draft + master resume + Q&A + second_brain_notes.
@@ -731,13 +761,15 @@ ${RESUME_BULLET_RULE}
 - auto_patch_notes: short list of what you changed in patched_draft. Empty if patched_draft is null.
 - questions: 0–5 SHORT questions (under 120 chars). Prefer yes/no or chip answers. ONLY ask when a missing fact could raise the ceiling itself. If prior_ats_answers or prior_rebuttals already cover a topic, do NOT re-ask it — questions must be []. suggested_answers: 2–4 chips of 1–4 words.
 - findings / soft_blockers: omit anything the candidate already rebutted or answered. Prefer empty arrays when prior_rebuttals / prior_ats_answers exist unless a brand-new gap appears.
-- score: screenability of the draft you return (patched if present) — integer 0–100. Must match ceiling after patches.
+- score: screen chance of the draft you return (patched if present) — integer 0–100. Must match ceiling after patches.
 - score_before_patches: score of the original draft before your edits (omit if no patches).
-- ceiling: honest max = score of the best honest patched draft (0–100).
+- ceiling: honest max screen chance of the best honest patched draft (0–100).
 - Speak TO the candidate with "you"/"your".
 - JSON only. No markdown fences.`;
 
 const ATS_APPLY_SYSTEM = `You tailor an existing resume from the ATS audit's approaches, then re-score it.
+
+${ATS_SCORE_RULES}
 
 CEILING vs SCORE (critical):
 - After this pass, score MUST equal ceiling (or differ by at most 1).
@@ -820,7 +852,8 @@ function normalizeAtsAuditFields(
     questions?: TailorQuestion[];
   },
   resumeText: string,
-  extras: Partial<AtsAudit> = {}
+  extras: Partial<AtsAudit> = {},
+  job?: { title: string; description: string }
 ): AtsAudit {
   let score = clampScore(parsed.score, 0);
   const before = parsed.score_before_patches != null ? clampScore(parsed.score_before_patches, score) : undefined;
@@ -835,7 +868,7 @@ function normalizeAtsAuditFields(
   if (score > ceiling) ceiling = score;
   else if (patches.length > 0 && ceiling > score) score = ceiling;
 
-  return {
+  const audit: AtsAudit = {
     score,
     score_before_patches: before,
     ceiling,
@@ -858,6 +891,9 @@ function normalizeAtsAuditFields(
     audited_at: new Date().toISOString(),
     ...extras,
   };
+
+  if (!job) return audit;
+  return calibrateAtsAudit(audit, job, resumeText);
 }
 
 function applyPatchedSections(
@@ -941,9 +977,9 @@ export async function auditTailoredResumeForAts(
     '',
     'Return JSON with this shape:',
     JSON.stringify({
-      score: 84,
-      score_before_patches: 72,
-      ceiling: 84,
+      score: 86,
+      score_before_patches: 78,
+      ceiling: 86,
       ceiling_reasons: ['JD wants 5+ years AWS; you have less — soft cap'],
       path_to_target: 'Only what would break above the ceiling with new real experience.',
       evidence_notes: 'Strong on analytics ownership; thin on cloud evidence.',
@@ -1016,7 +1052,7 @@ export async function auditTailoredResumeForAts(
   }>(raw);
 
   const patchedDraft = applyPatchedSections(draft, parsed.patched_draft);
-  const audit = normalizeAtsAuditFields(parsed, resumeText);
+  const audit = normalizeAtsAuditFields(parsed, resumeText, {}, job);
 
   if (patchedDraft) {
     let fitted = await tightenResumeBullets(patchedDraft, resumeText, job);
@@ -1205,8 +1241,8 @@ export async function applyAtsFeedbackToResume(
     '',
     'Return JSON with this shape:',
     JSON.stringify({
-      score: 88,
-      ceiling: 92,
+      score: 86,
+      ceiling: 86,
       ceiling_reasons: ['…'],
       path_to_target: 'Only remaining honest gaps that cannot be patched from known facts…',
       evidence_notes: '…',
@@ -1254,14 +1290,19 @@ export async function applyAtsFeedbackToResume(
   const layout = measureResumeDraft(fitted);
   if (!layout.fits) fitted = fitResumeToPage(fitted).draft;
 
-  const audit = normalizeAtsAuditFields(parsed, resumeText, {
-    answers,
-    rebuttals: rebuttals.map((r) => ({
-      target_id: r.target_id,
-      kind: r.kind,
-      rebuttal: r.rebuttal,
-    })),
-  });
+  const audit = normalizeAtsAuditFields(
+    parsed,
+    resumeText,
+    {
+      answers,
+      rebuttals: rebuttals.map((r) => ({
+        target_id: r.target_id,
+        kind: r.kind,
+        rebuttal: r.rebuttal,
+      })),
+    },
+    job
+  );
 
   return {
     output_text: serializeResumeOutput({

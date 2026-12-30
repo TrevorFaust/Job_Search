@@ -342,6 +342,15 @@ function trevorSeed(subscriberId: string) {
             ].map((text) => ({ text })),
           },
           {
+            title: 'Product Data Analyst',
+            locked: false,
+            includeByDefault: true,
+            bullets: [
+              'Structured 500+ product datasets across internal systems.',
+              'Raised product page traffic about 80% with cleaner product data.',
+            ].map((text) => ({ text })),
+          },
+          {
             title: 'Process Engineer',
             locked: false,
             includeByDefault: true,
@@ -517,11 +526,41 @@ function learnedFromSeed(facts: CandidateFact[]): LearnedFact[] {
   }));
 }
 
+function mergeSeedExperience(existing: ProfileJob[], seed: ProfileJob[]): ProfileJob[] {
+  if (!existing.length) return seed;
+  return existing.map((job) => {
+    const seedJob = seed.find(
+      (item) => item.company.trim().toLowerCase() === job.company.trim().toLowerCase()
+    );
+    if (!seedJob) return job;
+    const have = new Set(job.roles.map((role) => role.title.trim().toLowerCase()));
+    const missing = seedJob.roles.filter((role) => !have.has(role.title.trim().toLowerCase()));
+    if (!missing.length) return job;
+    const roles = [...job.roles];
+    for (const role of missing) {
+      const seedIndex = seedJob.roles.findIndex(
+        (item) => item.title.trim().toLowerCase() === role.title.trim().toLowerCase()
+      );
+      const insertAt = roles.findIndex((item) => {
+        const currentIndex = seedJob.roles.findIndex(
+          (seedRole) => seedRole.title.trim().toLowerCase() === item.title.trim().toLowerCase()
+        );
+        return currentIndex > seedIndex;
+      });
+      if (insertAt === -1) roles.push(role);
+      else roles.splice(insertAt, 0, role);
+    }
+    return { ...job, roles };
+  });
+}
+
 function mergeOwnerSeedRow(row: UserProfileRow, seed: ReturnType<typeof trevorSeed>): {
+  experience: ProfileJob[];
   projects: ProfileProject[];
   learned_facts: LearnedFact[];
   context_notes: string;
 } | null {
+  const experience = mergeSeedExperience(row.experience, seed.experience);
   const projects = mergeSeedProjects(row.projects, seed.projects);
   const haveFactIds = new Set(row.learned_facts.map((f) => f.id));
   const learned_facts = [
@@ -530,13 +569,14 @@ function mergeOwnerSeedRow(row: UserProfileRow, seed: ReturnType<typeof trevorSe
   ];
   const context_notes = mergeProjectContextNotes(row.context_notes, seed.context_notes);
   if (
+    JSON.stringify(experience) === JSON.stringify(row.experience) &&
     JSON.stringify(projects) === JSON.stringify(row.projects) &&
     learned_facts.length === row.learned_facts.length &&
     context_notes === row.context_notes.trim()
   ) {
     return null;
   }
-  return { projects, learned_facts, context_notes };
+  return { experience, projects, learned_facts, context_notes };
 }
 
 async function maybeMergeOwnerSeed(row: UserProfileRow, email: string | null): Promise<UserProfileRow> {
