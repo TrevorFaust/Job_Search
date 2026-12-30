@@ -80,6 +80,8 @@ export type GenerateOptions = {
   revisionNotes?: string;
   /** Skip the post-generate expand/fill LLM passes (use for targeted ATS patches). */
   skipFillPasses?: boolean;
+  /** Good wording from recent tailored drafts. Facts still come from the master resume. */
+  priorWording?: string;
 };
 
 const MAX_ATS_QUESTIONS = 5;
@@ -250,7 +252,7 @@ const RESUME_BULLET_RULE = `BULLET WRITING (hard, non-negotiable):
 - Bad: "Built Power BI dashboards tracking sales performance, partner activity, and product mix."
 - Good: "Built Power BI dashboards for sales and partner activity so the team could see which accounts needed attention."
 - Cut filler tails: ensuring, demonstrating, contributing to, applying X practices, production-grade, data-driven, actionable insights, validation and reliability patterns, maintainable architecture.
-- Use a job-posting phrase only when it names work that actually happened. Do not jam posting keywords into a bullet to pass an ATS scan.
+- Use a job-posting phrase when it names work that actually happened or a close adjacent duty. Do not jam unused posting keywords into a bullet just to pass an ATS scan.
 - Lead with the result when a real metric exists, then the action. A finished bullet still needs the work, not just the number.`;
 
 function identityJobOutline() {
@@ -344,7 +346,7 @@ Default packed page:
 - Prefer extra bullets that prove depth for THIS job: one method, stakeholder, scale, or tool-in-context per bullet. Do not invent metrics.
 - Project titles are italic AND underlined. Put any URL on the SAME line as the title. Do NOT emit a subtitle field. Do NOT put stack on its own line. If the JD cares about the stack, one short bullet may name the two tools that matter most; the rest go in Skills.
 - skills: exactly TWO groups. Each group's items (joined with " | ") must wrap to AT MOST 2 lines. About 6-9 concise tools per group is typical; never a keyword dump. Put leftover tools and data sources here when they matter for the job.
-- Do NOT stuff job-description keywords into Relevant Skills, the profile, or the bullets. Skills are an inventory of tools the candidate actually uses, ordered with the most relevant first.
+- Put applicable job-description terms into Skills or the matching bullet when the candidate's real work maps to them. Skills are an inventory of tools and methods the candidate actually uses, ordered with the most relevant first. Do not list a posting tool the candidate never used.
 - If the page has room, add another short bullet to the section the job emphasis leads with. Never grow skills past 2 lines to fill space.
 - Each bullet: NO leading dash. Lead with the quantified result when one exists, then the action. Vary verbs. Never invent employers, titles, dates, degrees, or metrics.
 
@@ -614,8 +616,11 @@ export async function generateTailoredResume(
     '',
     resumeEmphasisRules(job),
     '',
-    'Master resume (source library — curate, do not transcribe):',
+    'Master resume (facts and usable wording; keep clear lines, rewrite packed lists):',
     resumeText.slice(0, 10000),
+    '',
+    'Recent tailored resumes (wording and job/project incorporation only; do not copy inflated claims):',
+    options.priorWording?.trim() || '(none)',
     '',
     'original_structure (ignore layout; content only):',
     JSON.stringify(formatMeta),
@@ -661,7 +666,7 @@ export async function generateTailoredResume(
     '',
     revising
       ? 'Revise the current draft per the notes. Return the full updated resume JSON only.'
-      : 'Write a FULL one-page resume JSON now. Use only employers, titles, and projects from the candidate profile / master resume. Rewrite master-resume sentences into direct one-idea bullets in the mixed resume voice. Do not keep comma lists or career-center filler. Pack the page with experience and project bullets that still name the work, not long lists or a bloated skills list. Skills: two groups, each at most 2 wrapped lines, relevant tools first. No subtitle line. No em dashes. JSON only.',
+      : 'Write a FULL one-page resume JSON now. Use employers, titles, and projects from the candidate profile / master resume. Keep good master-resume and recent-draft wording when it already names the work. Rewrite packed lists into direct one-idea bullets. Use applicable job-description terms when the real work maps to them. Pack the page with experience and project bullets that still name the work. Skills: two groups, each at most 2 wrapped lines, relevant tools first. No subtitle line. No em dashes. JSON only.',
   ].join('\n');
 
   const text = await claudeText(revising ? reviseSystemPrompt(job) : generateSystemPrompt(job), user, 12000);
@@ -772,9 +777,9 @@ Rules:
 - PUSH TO THE HONEST CEILING IN ONE PASS. In patched_draft, implement every safe improvement (reorder bullets, sharpen outcomes, name a buried tool in Skills or in the one bullet where it was used). Prefer experience and project bullets for new evidence.
 - PROFILE HARD LIMIT: 2-3 sentences, at most 4-5 wrapped lines (~480 characters). Never expand the profile to absorb ATS keywords. If the current profile is already long, shorten it while patching.
 - Never put implementation internals on the resume: no similarity cutoffs, token/ratio scores, cron expressions, table names, or model version IDs such as Claude Sonnet. Write Claude if the tool matters.
-- Keep bullets short and direct. Do not lengthen a bullet or add a comma list to stuff posting keywords. If a real tool is buried, name it in Skills or in the one bullet where the candidate actually used it. If the candidate never used it, leave it missing.
+- Keep bullets short and direct. Do not lengthen a bullet or add a comma list to stuff posting keywords. If a real tool or applicable posting term is buried, name it in Skills or in the one bullet where the work happened.
 - Keep Professional Experience at 6 or more bullets. Do not let ATS patches turn a CRM or sales resume into a project-heavy page.
-- A missing posting tool stays a gap. Do not add a tool or duty the source resume, notes, or Q&A do not already name.
+- If a gap maps to adjacent real work, mention that mapping. If the source never supports the tool or duty, leave the gap.
 ${RESUME_BULLET_RULE}
 ${RESUME_VOICE_RULE}
 - path_to_target: only what would be needed to break ABOVE the ceiling (usually new real experience the candidate does not have yet) — not edits you could still make to reach the ceiling.
@@ -813,7 +818,7 @@ Rules:
 - Never put implementation internals on the resume: no similarity cutoffs, token/ratio scores, cron expressions, table names, or model version IDs such as Claude Sonnet. Write Claude if the tool matters.
 - Keep bullets short and direct. Do not lengthen a bullet or add a comma list to stuff posting keywords.
 - Keep Professional Experience at 6 or more bullets. Follow the job emphasis for this title.
-- A missing posting tool stays a gap. Do not add a tool or duty the source does not already name.
+- If a gap maps to adjacent real work, mention that mapping. If the source never supports the tool or duty, leave the gap.
 ${RESUME_BULLET_RULE}
 ${RESUME_VOICE_RULE}
 - path_to_target: only what would break ABOVE the new ceiling (new experience they still lack) — not remaining edits to reach the ceiling.
@@ -1388,9 +1393,10 @@ Rules:
 - A finished bullet has fewer than two commas. No colon. No three-item series.
 - Keep real metrics that are already in the draft or master resume.
 - Put leftover real tools in Skills instead of chaining them in a bullet.
-- Drop tools and duties that the master resume, notes, or Q&A do not support.
-- Profile stays 2-3 sentences. Do not dump the stack, posting keywords, or department names into the profile.
-- Skills stay two groups of real tools. Drop fluff labels that are not tools.
+- Keep applicable job-description terms that already map to real work. Drop tools and duties the master resume, notes, or Q&A do not support.
+- Keep good wording from the current draft when it already names the work. Rewrite only stuffed, bland, or empty-filler lines.
+- Profile stays 2-3 sentences. Do not dump the stack or a department list into the profile.
+- Skills stay two groups of real tools and applicable methods. Drop fluff labels that are not tools.
 - Return the full draft JSON: profile, experience, projects, skills. No header, no education, no markdown fences.`;
 
 async function tightenResumeBullets(
@@ -1409,8 +1415,9 @@ async function tightenResumeBullets(
     const user = [
       'Rewrite this tailored resume so every bullet is one direct idea and at most two wrapped lines.',
       'No comma lists. No colons. Split a packed sentence into separate bullets when both facts still matter. Put leftover tools in Skills.',
-      'Cut ATS filler and resume-template verbs. Keep a distinctive fact in each bullet so the page still gets attention.',
-      'Do not invent tools or duties that are missing from the master resume.',
+      'Cut empty ATS filler. Keep a distinctive fact in each bullet so the page still gets attention.',
+      'Keep applicable job-description terms that map to real work. Do not invent tools or duties missing from the master resume.',
+      'Keep good wording already on this draft when it is clear and specific.',
       'Keep at least 6 Kennametal bullets. Do not move weight from Professional Experience onto projects.',
       resumeEmphasisRules(job),
       `Job title: ${job.title}`,

@@ -13,6 +13,7 @@ import {
   getOrCreateManualTailoringSession,
   setJobDescription,
   getOrCreateTailoringSession,
+  getRecentTailoredWording,
   getTailoringSession,
   resolveJobForSession,
   updateSession,
@@ -410,6 +411,7 @@ export async function generateTailoredDraft(
         ? resume.format_meta
         : extractResumeStructure(resume.content_text);
 
+    const priorWording = await getRecentTailoredWording(sub.id);
     const [output_text, cover_letter_text] = await withUserAi(sub, () =>
       Promise.all([
       generateTailoredResume(
@@ -421,6 +423,7 @@ export async function generateTailoredDraft(
           extraContext: context,
           pageLength: pagePreference,
           formatMeta,
+          priorWording,
         }
       ),
       generateCoverLetter(
@@ -504,6 +507,7 @@ export async function writeTailoredResume(
   });
 
   try {
+    const priorWording = await getRecentTailoredWording(sub.id);
     const output_text = await withUserAi(sub, () =>
       generateTailoredResume(
         resume.content_text,
@@ -515,6 +519,7 @@ export async function writeTailoredResume(
           pageLength: pagePreference,
           formatMeta,
           skipFillPasses: true,
+          priorWording,
         }
       )
     );
@@ -1086,6 +1091,7 @@ export async function reviseTailoredDraft(
           ? resume.format_meta
           : extractResumeStructure(resume.content_text);
 
+      const priorWording = await getRecentTailoredWording(sub.id);
       const output_text = await withUserAi(sub, () =>
         generateTailoredResume(
         resume.content_text,
@@ -1098,6 +1104,7 @@ export async function reviseTailoredDraft(
           formatMeta,
           previousDraft,
           revisionNotes: notes,
+          priorWording,
         }
         )
       );

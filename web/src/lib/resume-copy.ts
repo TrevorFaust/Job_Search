@@ -5,9 +5,7 @@ const STUFFED_FILLER =
   /\b(ensuring|ensure output|demonstrating|contributing to|production-grade|data-driven|actionable insights|maintainable architecture|validation and reliability|reliability patterns|observable data|hands-on experience building|cross-functional stakeholder)\b/i;
 
 const AI_VOICE =
-  /\b(leverag(?:e|ed|ing)|orchestrat(?:e|ed|ing)|spearhead(?:ed|ing)?|utiliz(?:e|ed|ing)|synerg(?:y|ies)|results-oriented|proven ability|dynamic professional|passionate about|actionable insights|data-driven|turn data into decisions|cross-functionally|consensus trends|draft insights|self-service access|delivered recurring|generated sales leads)\b/i;
-
-const AI_OPENER = /^(delivered|generated|orchestrated|leveraged|spearheaded|utilized)\b/i;
+  /\b(leverag(?:e|ed|ing)|orchestrat(?:e|ed|ing)|spearhead(?:ed|ing)?|utiliz(?:e|ed|ing)|synerg(?:y|ies)|results-oriented|proven ability|dynamic professional|passionate about|actionable insights|data-driven|turn data into decisions|cross-functionally|consensus trends|draft insights)\b/i;
 
 const PROFILE_FILLER =
   /\b(data-driven|actionable insights|passionate about|proven ability|results-oriented|dynamic professional|cross-functionally|turn data into decisions)\b/i;
@@ -61,7 +59,7 @@ export function resumeBulletLooksStuffed(text: string): boolean {
 export function resumeBulletLooksAi(text: string): boolean {
   const t = (text ?? '').replace(/\s+/g, ' ').trim();
   if (!t) return false;
-  return AI_VOICE.test(t) || AI_OPENER.test(t);
+  return AI_VOICE.test(t);
 }
 
 /** True when a bullet is so thin it will not hold a hiring manager's attention. */
@@ -121,20 +119,21 @@ export function draftNeedsCopyTighten(draft: ResumeDraft): boolean {
   );
 }
 
-/** Shared tailor rule: human work language plus resume craft, without posting costume. */
+/** Shared tailor rule: human work language, resume craft, and ATS terms only when they fit. */
 export const RESUME_VOICE_RULE = `RESUME VOICE (hard, non-negotiable):
-Mix two things. Write in the candidate's plain work language, and use resume craft to name the concept clearly enough that a hiring manager pays attention.
+Mix three things. Write in the candidate's plain work language, use resume craft to name the concept clearly, and dress the page enough for ATS when the posting language actually fits.
 - Sound like the person explaining the job. Implied first person. No "I". No ranking voice, jokes, hedges, or "I think".
-- Plain verbs: built, raised, ran, wrote, kept, structured, mapped. Skip leveraged, orchestrated, spearheaded, utilized, delivered, and generated when a plain verb fits.
+- Prefer plain verbs: built, raised, ran, wrote, kept, structured, mapped. Resume verbs such as delivered, conducted, or performed are fine when they name real work. Skip leveraged, orchestrated, spearheaded, and utilized.
 - Keep one distinctive fact in most bullets: a number, a team, a product, a user, or the decision the work supported. A bare "Built reports." is too bland.
-- A bullet can be a little broader than the smallest noun. Name the work and who used it or why it existed. Do not shrink every line into a status update.
-- The AI help is articulation, not costume. Say customer segmentation, sales reporting, or ingest when that is the real work. Do not copy the posting's sentences.
-- ATS terms live in Relevant Skills, plus one honest mention in the bullet where the work happened. Real tools should appear as those names.
-- Never add a tool, system, or duty that is not in the source resume, profile, project notes, or Q&A. A posting keyword is not proof. If a tool or duty is missing from the source, leave it as a gap.
-- The source resume is a fact library. If it is written in career-center language, keep the facts and rewrite the wording.
-- Profile: 2-3 plain sentences. First sentence names the current job and the work. Do not open with data-driven, proven ability, or passionate about. Do not close on the employer's department names.
-- Bad AI: "Delivered recurring weekly and monthly CRM reporting to a team of 7 sales representatives."
+- A bullet can be a little broader than the smallest noun. Name the work and who used it or why it existed.
+- Dress it up for ATS. If the job description names a skill, duty, or tool and the candidate's real work maps to it, use that posting language once in Skills or in the matching bullet. Customer segmentation, sales reporting, ETL, ingest, and similar terms belong on the page when they are applicable.
+- If a gap analysis item is only partly covered, mention the adjacent real work that covers it. If nothing in the source maps, leave the gap. Do not invent Salesforce administration, a named CRM, or a tool the candidate never used.
+- Do not copy a whole posting sentence into a bullet. Use the applicable term, then the candidate's own fact.
+- The master resume is still a useful source. Keep wording from it when it already names the work clearly. Rewrite packed lists and empty filler. Do not throw the master resume out.
+- Newer tailored resumes are also a wording source. Keep good incorporation of jobs and projects, and keep lines that already sound specific. Do not reuse inflated claims, implementation internals, or posting costume from those drafts.
+- Profile: 2-3 sentences. First sentence names the current job and the work. A later sentence can use an applicable posting term. Do not open with data-driven, proven ability, or passionate about. Do not close on a list of the employer's departments.
+- Bad AI: "Leveraged actionable insights to drive cross-functional CRM transformation."
 - Bad bland: "Built dashboards."
-- Good mix: "Built weekly Power BI sales reports so a 7-person team could see quoting and win rate."
+- Good mix: "Built weekly Power BI sales reports and customer segmentation so a 7-person team could see quoting and win rate."
 - Bad AI: "Orchestrated an Anthropic Claude workflow to compose a cited 32-team weekly NFL digest from deduplicated sources."
-- Good mix: "Used Claude to write a weekly 32-team NFL recap from the daily beat notes."`;
+- Good mix: "Built a weekly 32-team NFL recap with Claude from the daily beat-note ingest."`;

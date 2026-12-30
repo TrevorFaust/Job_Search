@@ -9,6 +9,8 @@ import type { ManualJob, ManualJobWithSession, TailorJobView } from './manual-jo
 import { manualJobToView } from './manual-jobs';
 
 import type { ResumeFormatMeta } from './resume-structure';
+import { parseResumeOutput } from './resume-draft';
+import type { ResumeDraft } from './resume-template';
 
 export type Resume = {
   id: string;
@@ -191,6 +193,48 @@ export async function getLatestTailoringSessionForJob(
   jobId: number
 ): Promise<TailoringSession | null> {
   return getLatestSessionForScrapedJob(subscriberId, jobId);
+}
+
+function draftWordingLines(draft: ResumeDraft): string[] {
+  const lines = [`Profile: ${draft.profile}`];
+  for (const job of draft.experience ?? []) {
+    for (const role of job.roles ?? []) {
+      lines.push(`${job.company} / ${role.title}:`);
+      for (const bullet of role.bullets ?? []) {
+        if (bullet.text.trim()) lines.push(`- ${bullet.text.trim()}`);
+      }
+    }
+  }
+  for (const project of draft.projects ?? []) {
+    lines.push(`Project: ${project.title}`);
+    for (const bullet of project.bullets ?? []) {
+      if (bullet.text.trim()) lines.push(`- ${bullet.text.trim()}`);
+    }
+  }
+  return lines;
+}
+
+/** Recent tailored drafts as a wording library. Facts still come from the master resume. */
+export async function getRecentTailoredWording(
+  subscriberId: string,
+  limit = 4
+): Promise<string> {
+  const { data, error } = await getDb()
+    .from('tailoring_sessions')
+    .select('updated_at, output_text')
+    .eq('subscriber_id', subscriberId)
+    .not('output_text', 'is', null)
+    .order('updated_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+
+  const chunks: string[] = [];
+  for (const row of data ?? []) {
+    const parsed = parseResumeOutput(row.output_text as string | null);
+    if (!parsed?.draft) continue;
+    chunks.push([`Draft ${String(row.updated_at).slice(0, 10)}:`, ...draftWordingLines(parsed.draft)].join('\n'));
+  }
+  return chunks.join('\n\n').slice(0, 4500);
 }
 
 export async function upsertResume(
