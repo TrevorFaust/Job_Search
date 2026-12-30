@@ -401,7 +401,7 @@ export function estimateBoardFit(
   // Overqualified for janitor / cashier / warehouse still means you can get hired.
   const overqualifiedFloor = overqualifiedBoardFitFloor(job.title, description, resume);
   if (overqualifiedFloor != null) {
-    score = Math.min(8.4, Math.max(score, overqualifiedFloor));
+    score = Math.min(9.6, Math.max(score, overqualifiedFloor));
   }
 
   const fit_score = normalizeFitScore(score) ?? 0;

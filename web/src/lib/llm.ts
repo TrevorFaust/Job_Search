@@ -217,7 +217,7 @@ Other rules:
 - NEVER invent experience for the candidate.
 - Note honest reframing angles even for stretch roles.
 - Set fit_level: strong | moderate | stretch | long_shot.
-- Set fit_score: a number from 0.0 to 10.0 (one decimal place, any tenth is allowed) for how likely the candidate is to get this job with a well-tailored resume. Rough guide: 0.0 = absurd long shot (e.g. CEO of an unrelated company); ~3–4 = long_shot; ~5–6 = stretch; ~7–8 = moderate / fair chance; ~8–9 = strong; ~9–10 = standout or overqualified for a low-barrier job they can clearly do. A missing preferred tool is not a stretch by itself. Align score with fit_level but use the decimal to differentiate within a band. If the job is janitor, cashier, warehouse, or similar and the resume shows professional work or a degree, score about 8.0–8.8: they can get hired, with overqualification as the leftover risk.
+- Set fit_score: a number from 0.0 to 10.0 (one decimal place, any tenth is allowed) for how likely the candidate is to get this job with a well-tailored resume. Rough guide: 0.0 = absurd long shot (e.g. CEO of an unrelated company); ~3–4 = long_shot; ~5–6 = stretch; ~7–8 = moderate / fair chance; ~8–9 = strong; ~9–10 = standout. A missing preferred tool is not a stretch by itself. Align score with fit_level but use the decimal to differentiate within a band. If the resume already shows the core work for this posting, score about 9.0–9.6. If the job is janitor, cashier, warehouse, or similar and the resume shows professional work or a degree, score about 9.2–9.6: they can get hired, with overqualification as the leftover risk.
 - If prior_answers are provided, do NOT re-ask similar questions even if the wording would be different.
 - Respond with a single JSON object only — no markdown fences.`;
 
@@ -715,27 +715,28 @@ const ATS_SCORE_RULES = `Score meaning (critical):
 This number is screen chance: how likely you are to get a first look or interview with this honest resume. It is not percent of the wish list covered. A real posting is a wish list. No job is a perfect 100.
 
 Bands:
-- 90-96: standout. Core work is clearly evidenced. Rare.
-- 80-89: solid chance. Apply. A missing preferred tool or an adjacent title is fine here.
+- 90-96: standout. You can clearly do the core work, or you are overqualified for a low-barrier job. This is the normal landing zone for a real match.
+- 80-89: solid chance. Apply. Core work is mostly there, with a few visible gaps.
 - 70-79: fair chance. Worth applying if the role is a target. Gaps are visible, not fatal.
 - 55-69: stretch. Possible with a strong story, weaker odds.
 - 35-54: long shot.
 - below 35: unlikely. Hard gates only: required clearance or license you lack, principal/staff/director scope you have not held, 8+ years of a specialty you do not have, or a different profession.
 
 Calibration:
-- If you can do the core work with evidence already on the resume, start in the 80s. Then subtract for real required gaps.
-- Preferred, nice-to-have, bonus, and familiarity items: at most 1-3 points each, and stop subtracting after a couple of them.
+- If you can do the core work with evidence already on the resume, start in the 90s. Then subtract for real required gaps.
+- A job you are clearly qualified for belongs in the 90s. Do not save the 90s for a fantasy perfect posting.
+- Preferred, nice-to-have, bonus, and familiarity items: at most 1-2 points each, and stop subtracting after a couple of them.
 - Adjacent tools count. PostgreSQL vs SQL Server, Power BI vs Tableau, Vercel/Supabase vs cloud, GitHub Actions vs Airflow: small dings, not 10-point caps.
 - A related quantitative degree is enough when the posting says related field or equivalent experience.
 - Shipped personal projects count as evidence. Do not zero them out for not being a W-2 title.
-- 1-2 years short of a years line is a small ding. Do not cap an otherwise aligned resume in the 60s for that.
-- A sales or process title on a data-heavy resume can cost a few points. It does not cap a matching analyst or BI role in the low 70s.
-- After patches, a typical in-band analyst, BI, or junior/mid data role with honest evidence should land about 80-88, not 68-74.
-- 100 is almost never correct. 92-96 is a standout honest match.
+- 1-2 years short of a years line is a small ding. Do not cap an otherwise aligned resume in the 70s or 80s for that.
+- A sales or process title on a data-heavy resume can cost a few points. It does not cap a matching analyst or BI role below 90.
+- After patches, a typical in-band analyst, BI, or junior/mid data role with honest evidence should land about 90-94, not 80-88.
+- 100 is almost never correct. 92-96 is a strong honest match.
 - Do not score like a keyword counter. Transferable work, reliability, and a readable resume still matter.
 
 Overqualified / low-barrier jobs:
-- If the job is janitor, custodian, cashier, warehouse, food service, or another low-barrier role, and the resume shows professional work history or a degree, score 78-88. You can get hired. Missing trade keywords is not a miss.
+- If the job is janitor, custodian, cashier, warehouse, food service, or another low-barrier role, and the resume shows professional work history or a degree, score 92-96. You can get hired. Missing trade keywords is not a miss.
 - Put overqualification / flight risk in ceiling_reasons. Do not score keyword overlap as 20.`;
 
 const ATS_AUDIT_SYSTEM = `You are an ATS + recruiter screen auditor AND a careful resume editor.
@@ -750,12 +751,12 @@ ${ATS_SCORE_RULES}
 CEILING vs SCORE (critical):
 - ceiling = the honest maximum for THIS candidate with known facts (soft blockers already baked in).
 - After you apply every safe patch, score MUST equal ceiling (or differ by at most 1).
-- NEVER leave score below ceiling with "do these edits to get there" homework. If 85 is reachable honestly, the patched draft must score ~85 now.
+- NEVER leave score below ceiling with "do these edits to get there" homework. If 92 is reachable honestly, the patched draft must score ~92 now.
 - If you cannot honestly reach a number, LOWER the ceiling to what the patched draft actually earns. Do not advertise an unreachable ceiling.
 
 Rules:
 - NEVER invent employers, tools, degrees, certifications, or years of experience.
-- Soft blockers (years of experience, degrees, exact titles the candidate lacks) can trim the ceiling. They do not invent claims, and they rarely drop an otherwise aligned resume below 75.
+- Soft blockers (years of experience, degrees, exact titles the candidate lacks) can trim the ceiling. They do not invent claims, and they rarely drop an otherwise aligned resume below 85.
 - honest_approach: a concrete way to explain experience already on the resume so this gap reads honestly. Name the role or project to lean on and the phrasing to use. Do not propose a new employer, tool, degree, or year count.
 - second_brain_notes, when present, are known facts from the candidate's notes and project chats. Use them with the master resume and Q&A. If they name a real project or tool, the honest_approach must name it. If they do not mention the requirement, the gap stands. A chat that only asks to build something is not experience. Scraped job listings and award-sponsor names are not his experience. Do not ask a question the notes already answer.
 - Rephrase EXISTING facts to surface stronger evidence. Only from the tailored draft + master resume + Q&A + second_brain_notes.
@@ -989,9 +990,9 @@ export async function auditTailoredResumeForAts(
     '',
     'Return JSON with this shape:',
     JSON.stringify({
-      score: 86,
-      score_before_patches: 78,
-      ceiling: 86,
+      score: 92,
+      score_before_patches: 84,
+      ceiling: 92,
       ceiling_reasons: ['JD wants 5+ years AWS; you have less — soft cap'],
       path_to_target: 'Only what would break above the ceiling with new real experience.',
       evidence_notes: 'Strong on analytics ownership; thin on cloud evidence.',
@@ -1255,8 +1256,8 @@ export async function applyAtsFeedbackToResume(
     '',
     'Return JSON with this shape:',
     JSON.stringify({
-      score: 86,
-      ceiling: 86,
+      score: 92,
+      ceiling: 92,
       ceiling_reasons: ['…'],
       path_to_target: 'Only remaining honest gaps that cannot be patched from known facts…',
       evidence_notes: '…',

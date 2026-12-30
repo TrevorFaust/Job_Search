@@ -4,6 +4,7 @@ import { filterByCategories } from './categories';
 import { isAtsAudit } from './ats-audit';
 import { presentAtsAudit } from './ats-score';
 import { fitFromAtsAudit, parseFitLevel, parseFitScore } from './fit-level';
+import { getCandidateExperienceCorpus } from './candidate-corpus';
 import { hydrateFitLevels } from './job-fit';
 import type { Job, JobView, PaginatedJobs, SortKey } from './queries';
 import { manualJobToBoardView } from './manual-jobs';
@@ -339,6 +340,7 @@ export async function getAppliedJobs(
   const jobs: JobView[] = [];
   const batchSize = 1000;
   const max = Math.min(BOARD_SCAN_LIMIT, 2_000);
+  const resumeText = (await getCandidateExperienceCorpus(subscriberId)) ?? '';
 
   while (jobs.length < max) {
     const from = jobs.length;
@@ -373,7 +375,7 @@ export async function getAppliedJobs(
         ? presentAtsAudit(
             tailoringSession.ats_audit,
             { title: jobTitle, description: jobDescription },
-            ''
+            resumeText
           )
         : tailoringSession?.ats_audit;
       const atsFit = fitFromAtsAudit(presentedAudit);

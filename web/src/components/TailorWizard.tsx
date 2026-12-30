@@ -1141,8 +1141,9 @@ export function TailorWizard({
             <div>
               <h2 className="text-lg font-semibold text-ink">ATS screen audit</h2>
               <p className="mt-1 text-sm text-ink-faint">
-              Screen chance with this resume: how likely you are to get a first look. Soft gaps stay
-              in the notes. A fair-chance score is still worth applying.
+              Screen chance with this resume: how likely you are to get a first look. A job you can
+              clearly do, or that you are overqualified for, belongs in the 90s. Soft gaps stay in
+              the notes.
             </p>
             </div>
             <div className="text-right">

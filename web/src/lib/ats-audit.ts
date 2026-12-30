@@ -73,6 +73,8 @@ export type AtsAudit = {
   audited_at: string;
   /** True after the score has been mapped onto the screen-chance scale. */
   chance_calibrated?: boolean;
+  /** 2 = 90s for a clear match or an overqualified low-barrier job. */
+  chance_scale?: number;
 };
 
 export function isAtsAudit(value: unknown): value is AtsAudit {

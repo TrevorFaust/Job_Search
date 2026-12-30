@@ -11,13 +11,15 @@ const LOW_BARRIER_TITLE =
 const PROFESSIONAL_TITLE =
   /\b(software|engineer|developer|analyst|scientist|manager|designer|architect|consultant|accountant|attorney|nurse|teacher|principal|director)\b/i;
 
-const OVERQUALIFIED_FLOOR = 78;
-const OVERQUALIFIED_CAP = 88;
+export const CHANCE_SCALE = 2;
+
+const OVERQUALIFIED_FLOOR = 92;
+const OVERQUALIFIED_CAP = 96;
 const OVERQUALIFIED_REASON =
   'You can do this job. The leftover risk is that a hiring manager may see you as overqualified.';
 
-/** Uncompress the harsh middle without turning a new 82 into a fake 95. */
-const LIFT_POINTS: Array<[number, number]> = [
+/** First screen-chance lift. Kept so already-mapped audits can be inverted. */
+const V1_LIFT_POINTS: Array<[number, number]> = [
   [0, 0],
   [32, 32],
   [50, 58],
@@ -26,6 +28,25 @@ const LIFT_POINTS: Array<[number, number]> = [
   [80, 86],
   [88, 91],
   [100, 96],
+];
+
+/**
+ * Stretch coverage-style scores into screen chance.
+ * Hard gates under 32 stay put. A clear professional match around 80 lands in the 90s.
+ * A compressed 72 stays a solid chance, not an automatic standout.
+ */
+const LIFT_POINTS: Array<[number, number]> = [
+  [0, 0],
+  [32, 32],
+  [50, 60],
+  [60, 74],
+  [68, 82],
+  [72, 86],
+  [76, 90],
+  [80, 93],
+  [86, 95],
+  [92, 97],
+  [100, 98],
 ];
 
 function clampPercent(n: number): number {
@@ -46,18 +67,36 @@ function interpolate(score: number, points: Array<[number, number]>): number {
   return points[points.length - 1][1];
 }
 
+function invertInterpolate(score: number, points: Array<[number, number]>): number {
+  if (score <= points[0][1]) return points[0][0];
+  for (let i = 1; i < points.length; i += 1) {
+    const [x1, y1] = points[i - 1];
+    const [x2, y2] = points[i];
+    if (score <= y2) {
+      if (y2 === y1) return x2;
+      const t = (score - y1) / (y2 - y1);
+      return x1 + t * (x2 - x1);
+    }
+  }
+  return points[points.length - 1][0];
+}
+
 /**
  * Stretch a harsh coverage-style score into screen-chance.
- * Hard gates under 32 stay put. A typical 72 becomes 80.
+ * Hard gates under 32 stay put. A typical compressed 80 becomes 93.
  */
 export function liftCompressedAtsScore(raw: number): number {
   return clampPercent(interpolate(clampPercent(raw), LIFT_POINTS));
 }
 
+function unliftV1Score(score: number): number {
+  return clampPercent(invertInterpolate(clampPercent(score), V1_LIFT_POINTS));
+}
+
 export function atsChanceBand(score: number): AtsChanceBand {
-  if (score >= 88) return { id: 'standout', label: 'Standout chance' };
-  if (score >= 78) return { id: 'solid', label: 'Solid chance' };
-  if (score >= 68) return { id: 'fair', label: 'Fair chance' };
+  if (score >= 90) return { id: 'standout', label: 'Standout chance' };
+  if (score >= 80) return { id: 'solid', label: 'Solid chance' };
+  if (score >= 70) return { id: 'fair', label: 'Fair chance' };
   if (score >= 50) return { id: 'stretch', label: 'Stretch' };
   return { id: 'long_shot', label: 'Long shot' };
 }
@@ -98,6 +137,10 @@ function liftOptional(value: number | undefined): number | undefined {
   return value == null ? undefined : liftCompressedAtsScore(value);
 }
 
+function unliftOptional(value: number | undefined): number | undefined {
+  return value == null ? undefined : unliftV1Score(value);
+}
+
 function withOverqualifiedFloor(
   audit: AtsAudit,
   job: { title: string; description: string },
@@ -127,6 +170,28 @@ function withOverqualifiedFloor(
   };
 }
 
+function remapMentionedScore(text: string, from: number, to: number): string {
+  if (!text || from === to) return text;
+  return text.replace(new RegExp(`\\b${from}\\b`, 'g'), String(to));
+}
+
+function remapPathToTarget(text: string, from: number, to: number): string {
+  if (!text) return text;
+  let next = remapMentionedScore(text, from, to);
+  if (from !== to) {
+    next = next.replace(/break above \d{1,3}/gi, `break above ${to}`);
+  }
+  return next;
+}
+
+function markScale(audit: AtsAudit): AtsAudit {
+  return {
+    ...audit,
+    chance_calibrated: true,
+    chance_scale: CHANCE_SCALE,
+  };
+}
+
 /** Convert a raw audit into screen-chance, then lift low-barrier overqualified jobs. */
 export function calibrateAtsAudit(
   audit: AtsAudit,
@@ -139,28 +204,41 @@ export function calibrateAtsAudit(
     ceiling: liftCompressedAtsScore(audit.ceiling),
     score_before_patches: liftOptional(audit.score_before_patches),
     score_before_apply: liftOptional(audit.score_before_apply),
-    chance_calibrated: true,
   };
   if (lifted.score > lifted.ceiling) lifted.ceiling = lifted.score;
-  return withOverqualifiedFloor(lifted, job, resumeText);
+  const floored = withOverqualifiedFloor(lifted, job, resumeText);
+  return markScale({
+    ...floored,
+    path_to_target: remapPathToTarget(floored.path_to_target, audit.ceiling, floored.ceiling),
+  });
 }
 
-function remapMentionedScore(text: string, from: number, to: number): string {
-  if (!text || from === to) return text;
-  return text.replace(new RegExp(`\\b${from}\\b`, 'g'), String(to));
+function recoverPriorScale(audit: AtsAudit): AtsAudit {
+  if (!audit.chance_calibrated || (audit.chance_scale ?? 1) >= CHANCE_SCALE) return audit;
+  return {
+    ...audit,
+    score: unliftV1Score(audit.score),
+    ceiling: unliftV1Score(audit.ceiling),
+    score_before_patches: unliftOptional(audit.score_before_patches),
+    score_before_apply: unliftOptional(audit.score_before_apply),
+    chance_calibrated: false,
+    chance_scale: undefined,
+  };
 }
 
-/** Show old harsh audits on the new chance scale without rewriting stored notes. */
+/** Show old audits on the current chance scale without rewriting stored notes. */
 export function presentAtsAudit(
   audit: AtsAudit,
   job: { title: string; description: string } = { title: '', description: '' },
   resumeText = ''
 ): AtsAudit {
-  if (audit.chance_calibrated) return audit;
-  const presented = calibrateAtsAudit(audit, job, resumeText);
+  if ((audit.chance_scale ?? 0) >= CHANCE_SCALE) {
+    return withOverqualifiedFloor(audit, job, resumeText);
+  }
+  const presented = calibrateAtsAudit(recoverPriorScale(audit), job, resumeText);
   return {
     ...presented,
-    path_to_target: remapMentionedScore(presented.path_to_target, audit.ceiling, presented.ceiling),
+    path_to_target: remapPathToTarget(presented.path_to_target, audit.ceiling, presented.ceiling),
   };
 }
 
@@ -172,5 +250,5 @@ export function overqualifiedBoardFitFloor(
   if (!isLowBarrierJob(title, description) || !candidateCanClearLowBarrier(resumeText)) {
     return null;
   }
-  return 7.8;
+  return 9.2;
 }
