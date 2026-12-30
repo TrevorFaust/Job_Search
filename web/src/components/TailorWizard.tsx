@@ -14,7 +14,7 @@ import {
   isAtsAudit,
   rebuttalStateKey,
 } from '@/lib/ats-audit';
-import { atsChanceBand, atsChanceBandClass } from '@/lib/ats-score';
+import { atsChanceBand, atsChanceBandClass, presentAtsAudit } from '@/lib/ats-score';
 import type { TailorAnswer, TailorQuestion } from '@/lib/llm';
 import type { CandidateFact } from '@/lib/candidate-facts';
 import { matchCandidateFact, withFactDrafts } from '@/lib/candidate-facts';
@@ -653,7 +653,13 @@ export function TailorWizard({
   const kw = session.keyword_analysis ?? { matched: [], partial: [], missing: [] };
   const gap = session.gap_analysis && 'summary' in session.gap_analysis ? session.gap_analysis : null;
   const questions = session.questions ?? [];
-  const atsAudit: AtsAudit | null = isAtsAudit(session.ats_audit) ? session.ats_audit : null;
+  const atsAudit: AtsAudit | null = isAtsAudit(session.ats_audit)
+    ? presentAtsAudit(
+        session.ats_audit,
+        { title: job.title, description: job.description },
+        resumeDraft ? draftToPlainText(resumeDraft) : output
+      )
+    : null;
   const step =
     session.status === 'done' && output
       ? 'done'

@@ -1,6 +1,8 @@
 import { getDb } from './supabase';
 import { applyJobFiltersAsync, paginate, sortJobs, BOARD_SCAN_LIMIT, type JobFilters } from './filters';
 import { filterByCategories } from './categories';
+import { isAtsAudit } from './ats-audit';
+import { presentAtsAudit } from './ats-score';
 import { fitFromAtsAudit, parseFitLevel, parseFitScore } from './fit-level';
 import { hydrateFitLevels } from './job-fit';
 import type { Job, JobView, PaginatedJobs, SortKey } from './queries';
@@ -363,12 +365,22 @@ export async function getAppliedJobs(
         gap_analysis?: unknown;
         ats_audit?: unknown;
       } | null;
-      const atsFit = fitFromAtsAudit(tailoringSession?.ats_audit);
+      const manualJob = row.manual_jobs as ManualJob | null;
+      const scrapedJob = row.jobs as Job | null;
+      const jobTitle = manualJob?.title ?? scrapedJob?.title ?? '';
+      const jobDescription = manualJob?.description ?? scrapedJob?.description ?? '';
+      const presentedAudit = isAtsAudit(tailoringSession?.ats_audit)
+        ? presentAtsAudit(
+            tailoringSession.ats_audit,
+            { title: jobTitle, description: jobDescription },
+            ''
+          )
+        : tailoringSession?.ats_audit;
+      const atsFit = fitFromAtsAudit(presentedAudit);
       const fitLevel = atsFit?.fit_level ?? parseFitLevel(tailoringSession?.gap_analysis);
       const fitScore = atsFit?.fit_score ?? parseFitScore(tailoringSession?.gap_analysis);
       // ATS-derived scores are authoritative for Applied — don't let board hydrate overwrite them.
       const fitEstimated = atsFit ? false : undefined;
-      const manualJob = row.manual_jobs as ManualJob | null;
       if (manualJob) {
         jobs.push({
           ...manualJobToBoardView(manualJob),
@@ -383,7 +395,7 @@ export async function getAppliedJobs(
         continue;
       }
 
-      const job = row.jobs as Job | null;
+      const job = scrapedJob;
       // Keep applied rows even after the board listing expires (6-week TTL).
       // Only skip if the scraped job row is gone entirely.
       if (!job) continue;

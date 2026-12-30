@@ -71,6 +71,8 @@ export type AtsAudit = {
   /** What Second Brain could or could not ground for this pass. */
   brain_note?: string;
   audited_at: string;
+  /** True after the score has been mapped onto the screen-chance scale. */
+  chance_calibrated?: boolean;
 };
 
 export function isAtsAudit(value: unknown): value is AtsAudit {

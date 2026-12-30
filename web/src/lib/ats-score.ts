@@ -139,9 +139,29 @@ export function calibrateAtsAudit(
     ceiling: liftCompressedAtsScore(audit.ceiling),
     score_before_patches: liftOptional(audit.score_before_patches),
     score_before_apply: liftOptional(audit.score_before_apply),
+    chance_calibrated: true,
   };
   if (lifted.score > lifted.ceiling) lifted.ceiling = lifted.score;
   return withOverqualifiedFloor(lifted, job, resumeText);
+}
+
+function remapMentionedScore(text: string, from: number, to: number): string {
+  if (!text || from === to) return text;
+  return text.replace(new RegExp(`\\b${from}\\b`, 'g'), String(to));
+}
+
+/** Show old harsh audits on the new chance scale without rewriting stored notes. */
+export function presentAtsAudit(
+  audit: AtsAudit,
+  job: { title: string; description: string } = { title: '', description: '' },
+  resumeText = ''
+): AtsAudit {
+  if (audit.chance_calibrated) return audit;
+  const presented = calibrateAtsAudit(audit, job, resumeText);
+  return {
+    ...presented,
+    path_to_target: remapMentionedScore(presented.path_to_target, audit.ceiling, presented.ceiling),
+  };
 }
 
 export function overqualifiedBoardFitFloor(
