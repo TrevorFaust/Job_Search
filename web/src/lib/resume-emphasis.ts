@@ -66,7 +66,7 @@ ${floor}
 ${floor}
 - Lead with the data and analytics projects that match this title and industry.
 - Primary project: 4-5 bullets. Second project: 2-3 bullets when it maps to the posting.
-- Kennametal still gets 5-6 bullets total. Keep Channel Representative, and add Product Data Analyst or Process Engineer when the posting wants reporting or operations.`;
+- Kennametal still gets at least 6 bullets total. Keep Channel Representative, and add Product Data Analyst or Process Engineer when the posting wants reporting or operations.`;
   }
 
   return `JOB EMPHASIS: balanced for "${job.title}".

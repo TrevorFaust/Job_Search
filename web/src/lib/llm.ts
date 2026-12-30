@@ -11,6 +11,7 @@ import {
   draftNeedsCopyTighten,
   resumeProfileLooksStuffed,
 } from './resume-copy';
+import { resumeEmphasisRules } from './resume-emphasis';
 import {
   addressCandidateDirectly,
   extractResumeStructure,
@@ -311,7 +312,7 @@ ${projects}
 ${extra.join('\n')}`;
 }
 
-function generateSystemPrompt() {
+function generateSystemPrompt(job: { title: string; company: string | null; description: string }) {
   const identity = currentIdentity();
   const name = identity?.displayName || 'the candidate';
   return `You are an expert resume writer filling ${name}'s locked one-page template. Output JSON only.
@@ -328,17 +329,18 @@ ${RESUME_BULLET_RULE}
 
 The one-pager must be DENSE. A short resume is a failed draft. Fill leftover space with more short bullets, not longer ones. More than about an inch of empty space under the skills is a failure.
 
+${resumeEmphasisRules(job)}
+
 Default packed page:
 - profile: 2-3 sentences wrapping to 4-5 lines. Not 5+ sentences. Implied first person (no "I"). Last sentence can hook the employer in plain language. Do not dump the stack, a list of posting keywords, or the employer's department names into the profile. No "data-driven", "actionable insights", or "passionate about".
-- Primary current role: 5-6 short bullets. Mark the weakest cutFirst: true.
-- Additional roles/jobs from the skeleton: include by default unless the posting is a poor match and the role is marked optional.
+- Follow the job emphasis above for how many Kennametal bullets and project bullets to write. Mark the weakest extras cutFirst: true.
+- Additional roles/jobs from the skeleton: include Product Data Analyst for reporting, CRM, BI, or analyst roles. Include Process Engineer when operations or process work helps.
 - Extra employers: ONLY if they already exist on the master resume or profile and clearly help this job.
-- projects: 1-2 typical; the primary project gets 4-5 short bullets. A second project gets 2-3 when it maps to the JD.
 - Prefer extra bullets that prove depth for THIS job: one method, stakeholder, scale, or tool-in-context per bullet. Do not invent metrics.
 - Project titles are italic AND underlined. Put any URL on the SAME line as the title. Do NOT emit a subtitle field. Do NOT put stack on its own line. If the JD cares about the stack, one short bullet may name the two tools that matter most; the rest go in Skills.
 - skills: exactly TWO groups. Each group's items (joined with " | ") must wrap to AT MOST 2 lines. About 6-9 concise tools per group is typical; never a keyword dump. Put leftover tools and data sources here when they matter for the job.
 - Do NOT stuff job-description keywords into Relevant Skills, the profile, or the bullets. Skills are an inventory of tools the candidate actually uses, ordered with the most relevant first.
-- If the page has room, add another short bullet to the primary role or projects. Never grow skills past 2 lines to fill space.
+- If the page has room, add another short bullet to the section the job emphasis leads with. Never grow skills past 2 lines to fill space.
 - Each bullet: NO leading dash. Lead with the quantified result when one exists, then the action. Vary verbs. Never invent employers, titles, dates, degrees, or metrics.
 
 Do NOT write a sparse resume. Empty space under skills means you omitted a real role, project, or short bullets you should have kept. Put cutFirst on extras rather than leaving them out.
@@ -348,7 +350,7 @@ Voice: use only metrics from the master resume, profile notes, and Q&A. No "resu
 Respond with a single JSON object only. No markdown fences, no resume header/education text.`;
 }
 
-function reviseSystemPrompt() {
+function reviseSystemPrompt(job: { title: string; company: string | null; description: string }) {
   return `You revise an existing tailored resume JSON based on the candidate's feedback. Output JSON only.
 
 - Start from current_draft. Apply ONLY the requested changes — do not rewrite from scratch unless they asked.
@@ -365,10 +367,12 @@ ${RESUME_LANGUAGE_RULE}
 
 ${RESUME_BULLET_RULE}
 
+${resumeEmphasisRules(job)}
+
 Respond with a single JSON object only. No markdown fences, no resume header/education text.`;
 }
 
-function fillSystemPrompt() {
+function fillSystemPrompt(job: { title: string; company: string | null; description: string }) {
   const identity = currentIdentity();
   const primary =
     identity?.experience[0]?.roles[0]?.title ||
@@ -389,7 +393,9 @@ ${RESUME_BULLET_RULE}
 - Tech stack is not its own line. One short bullet may name two tools if the posting cares; the rest of the stack stays in Skills.
 - Do NOT add skills items to fill the page. Each skills group must stay at most 2 wrapped lines. Leave skills as they are unless they already overflow, in which case cut trailing tools.
 - ADD 1-2 NEW bullets. Keep existing bullets. Each new bullet should be one idea and wrap to 1-2 lines.
-- New bullets must increase credibility for THIS job: a method, tool-in-context, stakeholder, scale, or quantified outcome from the master resume that maps to the posting. Prefer ${primary} or the primary project. Never invent employers, titles, dates, or metrics.
+- If Professional Experience has fewer than 6 bullets, add Kennametal bullets first.
+- New bullets must increase credibility for THIS job: a method, tool-in-context, stakeholder, scale, or quantified outcome from the master resume that maps to the posting. Follow the job emphasis. Prefer ${primary} on work-history-led jobs and the primary project on project-led jobs. Never invent employers, titles, dates, or metrics.
+${resumeEmphasisRules(job)}
 - Mark newly added bullets cutFirst: true.
 - Return the full draft JSON: profile, experience, projects, skills. Do not return keywordAlignment.
 
@@ -597,6 +603,8 @@ export async function generateTailoredResume(
     'Job description:',
     job.description.slice(0, 10000),
     '',
+    resumeEmphasisRules(job),
+    '',
     'Master resume (source library — curate, do not transcribe):',
     resumeText.slice(0, 10000),
     '',
@@ -647,7 +655,7 @@ export async function generateTailoredResume(
       : 'Write a FULL one-page resume JSON now. Use only employers, titles, and projects from the candidate profile / master resume. Rewrite master-resume sentences into direct one-idea bullets. Do not keep comma lists. Pack the page with short experience and project bullets, not long lists or a bloated skills list. Skills: two groups, each at most 2 wrapped lines, relevant tools first. No subtitle line. No em dashes. JSON only.',
   ].join('\n');
 
-  const text = await claudeText(revising ? reviseSystemPrompt() : generateSystemPrompt(), user, 12000);
+  const text = await claudeText(revising ? reviseSystemPrompt(job) : generateSystemPrompt(job), user, 12000);
   if (!text) throw new Error('Empty response from AI');
 
   const parsed = parseJsonResponse<{
@@ -755,6 +763,7 @@ Rules:
 - PROFILE HARD LIMIT: 2-3 sentences, at most 4-5 wrapped lines (~480 characters). Never expand the profile to absorb ATS keywords. If the current profile is already long, shorten it while patching.
 - Never put implementation internals on the resume: no similarity cutoffs, token/ratio scores, cron expressions, table names, or model version IDs such as Claude Sonnet. Write Claude if the tool matters.
 - Keep bullets short and direct. Do not lengthen a bullet or add a comma list to stuff posting keywords. If a tool is missing, add it to Skills or to the one bullet where the candidate actually used it.
+- Keep Professional Experience at 6 or more bullets. Do not let ATS patches turn a CRM or sales resume into a project-heavy page.
 ${RESUME_BULLET_RULE}
 - path_to_target: only what would be needed to break ABOVE the ceiling (usually new real experience the candidate does not have yet) — not edits you could still make to reach the ceiling.
 - When safe patches exist, return patched_draft: the FULL updated resume sections (profile, experience, projects, skills) with targeted edits applied. Do not rewrite from scratch. If no safe patches, set patched_draft to null and set score = ceiling for the current draft.
@@ -791,6 +800,7 @@ Rules:
 - PROFILE HARD LIMIT: 2-3 sentences, at most 4-5 wrapped lines. Do not grow the profile; put new evidence in experience/project bullets.
 - Never put implementation internals on the resume: no similarity cutoffs, token/ratio scores, cron expressions, table names, or model version IDs such as Claude Sonnet. Write Claude if the tool matters.
 - Keep bullets short and direct. Do not lengthen a bullet or add a comma list to stuff posting keywords.
+- Keep Professional Experience at 6 or more bullets. Follow the job emphasis for this title.
 ${RESUME_BULLET_RULE}
 - path_to_target: only what would break ABOVE the new ceiling (new experience they still lack) — not remaining edits to reach the ceiling.
 - Return the full updated draft sections plus a fresh ATS audit of the UPDATED draft.
@@ -940,6 +950,8 @@ export async function auditTailoredResumeForAts(
   const user = [
     `Job title: ${job.title}`,
     `Company: ${job.company ?? 'Unknown'}`,
+    '',
+    resumeEmphasisRules(job),
     '',
     'Job description:',
     job.description.slice(0, 8000),
@@ -1181,6 +1193,8 @@ export async function applyAtsFeedbackToResume(
     `Job title: ${job.title}`,
     `Company: ${job.company ?? 'Unknown'}`,
     '',
+    resumeEmphasisRules(job),
+    '',
     'Job description:',
     job.description.slice(0, 8000),
     '',
@@ -1373,6 +1387,8 @@ async function tightenResumeBullets(
       'Rewrite this tailored resume so every bullet is one direct idea and at most two wrapped lines.',
       'No comma lists. No colons. Split a packed sentence into separate bullets when both facts still matter. Put leftover tools in Skills.',
       'Cut ATS filler. Keep the facts.',
+      'Keep at least 6 Kennametal bullets. Do not move weight from Professional Experience onto projects.',
+      resumeEmphasisRules(job),
       `Job title: ${job.title}`,
       `Company: ${job.company ?? 'Unknown'}`,
       '',
@@ -1462,6 +1478,8 @@ async function expandResumeDraft(
   const user = [
     `Add ${extraBullets} NEW short bullet${extraBullets === 1 ? '' : 's'} (one idea, 1-2 wrapped lines each) so the page is full.`,
     'Keep every existing bullet. New bullets should prove depth for this job with one method, tool in context, stakeholder, or scale fact from the master resume. Do not write a stack list.',
+    'If Professional Experience has fewer than 6 bullets, add Kennametal bullets first.',
+    resumeEmphasisRules(job),
     `Job title: ${job.title}`,
     `Company: ${job.company ?? 'Unknown'}`,
     '',
@@ -1478,7 +1496,7 @@ async function expandResumeDraft(
   ].join('\n');
 
   try {
-    const text = await claudeText(fillSystemPrompt(), user, 8000);
+    const text = await claudeText(fillSystemPrompt(job), user, 8000);
     const parsed = parseJsonResponse<{
       header?: ResumeDraft['header'];
       education?: ResumeDraft['education'];
