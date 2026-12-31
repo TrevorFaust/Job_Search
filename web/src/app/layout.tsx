@@ -1,20 +1,13 @@
 import type { Metadata } from 'next';
-import { Figtree } from 'next/font/google';
 import localFont from 'next/font/local';
 import { Providers } from '@/components/Providers';
 import './globals.css';
 
-// Fraunces is loaded from Google in the document head. next/font splits this
-// family into several files, and Vercel's build rejects that with
+// Figtree and Fraunces load from Google in the document head. next/font splits
+// these families into several files, and Vercel's build rejects that with
 // "next/font/google queries have exactly one entry".
-const FRAUNCES_HREF =
-  'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500;1,9..144,600;1,9..144,700&display=swap';
-
-const body = Figtree({
-  variable: '--font-body',
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-});
+const GOOGLE_FONTS_HREF =
+  'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500;1,9..144,600;1,9..144,700&display=swap';
 
 const resumeSerif = localFont({
   src: [
@@ -34,11 +27,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${body.variable} ${resumeSerif.variable} h-full antialiased`} data-scroll-behavior="smooth">
+    <html lang="en" className={`${resumeSerif.variable} h-full antialiased`} data-scroll-behavior="smooth">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link href={FRAUNCES_HREF} rel="stylesheet" />
+        <link href={GOOGLE_FONTS_HREF} rel="stylesheet" />
       </head>
       <body className="min-h-full">
         <Providers>{children}</Providers>

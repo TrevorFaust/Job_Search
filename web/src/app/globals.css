@@ -10,6 +10,7 @@
   --border: #c9c2b4;
   --font-display: "Fraunces", Georgia, serif;
   --font-slogan: "Fraunces", Georgia, serif;
+  --font-body: "Figtree", system-ui, sans-serif;
 }
 
 @theme inline {
